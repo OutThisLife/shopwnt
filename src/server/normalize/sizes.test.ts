@@ -90,6 +90,18 @@ describe('parseSize', () => {
     expect(
       parseSize('4', { category: 'Dresses', siblingLabels: ['0', '2', '4', '6'] })
     ).toEqual({ family: 'dress_us', canonicalSizes: ['4'] })
+    expect(
+      parseSize('1', {
+        category: 'Tops',
+        siblingLabels: ['0', '1', '2', '3', '4']
+      })
+    ).toEqual({ family: 'alpha', canonicalSizes: ['S'] })
+    expect(
+      parseSize('3', {
+        category: 'Dresses',
+        siblingLabels: ['0', '1', '2', '3', '4']
+      })
+    ).toEqual({ family: 'alpha', canonicalSizes: ['L'] })
     expect(parseSize('00', { category: 'Dresses' })).toEqual({
       family: 'dress_us',
       canonicalSizes: ['00']

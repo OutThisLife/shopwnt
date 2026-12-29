@@ -67,17 +67,17 @@ export const buildShopifyCheckoutUrl = (
   return options.storefrontPage ? `${base}?storefront=true` : base
 }
 
-/** Build a WooCommerce per-item add-to-cart URL (`https://<origin>/?add-to-cart=<id>&quantity=<qty>`). */
+/** Build a WooCommerce per-item add-to-cart URL (`https://<origin>/cart/?add-to-cart=<id>&quantity=<qty>`). */
 export const buildWooCommerceItemUrl = (
   origin: string,
   variantId: string,
   qty: number,
   fallbackUrl: string
 ): string => {
-  const numericId = /^\d+$/.test(variantId) ? variantId : null
-  if (!numericId) return fallbackUrl
+  const match = /^(\d+)(?:-default)?$/.exec(variantId.trim())
+  if (!match) return fallbackUrl
   const cleanOrigin = origin.replace(/\/+$/, '')
-  return `${cleanOrigin}/?add-to-cart=${numericId}&quantity=${Math.max(1, qty)}`
+  return `${cleanOrigin}/cart/?add-to-cart=${match[1]}&quantity=${Math.max(1, qty)}`
 }
 
 /** Format a human-readable copyable shopping list for any store group. */

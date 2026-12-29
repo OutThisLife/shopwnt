@@ -255,10 +255,21 @@ function StoreGroupSection({
         })
       : null
 
+  const wooAddUrls =
+    group.storeKind === 'woocommerce'
+      ? buyableItems.map(i =>
+          buildWooCommerceItemUrl(group.storeOrigin, i.variantId, i.qty, i.url)
+        )
+      : []
+
   const storeCartHref =
     group.storeKind === 'shopify'
-      ? shopifyCartPageUrl ?? `${group.storeOrigin.replace(/\/+$/, '')}/cart`
-      : `${group.storeOrigin.replace(/\/+$/, '')}/cart`
+      ? shopifyCheckoutUrl ??
+        shopifyCartPageUrl ??
+        `${group.storeOrigin.replace(/\/+$/, '')}/cart`
+      : group.storeKind === 'woocommerce'
+        ? wooAddUrls[0] ?? `${group.storeOrigin.replace(/\/+$/, '')}/cart`
+        : buyableItems[0]?.url ?? group.storeOrigin
 
   const copyText = async (text: string, label: string) => {
     try {
@@ -271,8 +282,7 @@ function StoreGroupSection({
     }
   }
 
-  const openAllItems = () => {
-    const urls = [...new Set(buyableItems.map(i => i.url))]
+  const openUrls = (urls: string[]) => {
     let blocked = 0
 
     for (const url of urls) {
@@ -305,6 +315,9 @@ function StoreGroupSection({
       )
     }
   }
+
+  const openAllItems = () => openUrls([...new Set(buyableItems.map(i => i.url))])
+  const addAllWooItems = () => openUrls(wooAddUrls)
 
   return (
     <section className="px-5 py-4">
@@ -351,10 +364,10 @@ function StoreGroupSection({
                 asChild
                 className="h-10 flex-1 rounded-lg text-[13px] font-medium">
                 <a
-                  href={shopifyCartPageUrl}
+                  href={shopifyCheckoutUrl}
                   rel="noopener noreferrer"
                   target="_blank">
-                  Open {group.storeName} cart
+                  Checkout on {group.storeName}
                   <ExternalLink className="size-3.5" />
                 </a>
               </Button>
@@ -364,17 +377,17 @@ function StoreGroupSection({
                 className="h-10 rounded-lg px-3.5 text-[13px]"
                 variant="outline">
                 <a
-                  href={shopifyCheckoutUrl}
+                  href={shopifyCartPageUrl}
                   rel="noopener noreferrer"
                   target="_blank">
-                  Checkout
+                  Store cart
                 </a>
               </Button>
 
               <Button
-                aria-label={`Copy ${group.storeName} cart link`}
+                aria-label={`Copy ${group.storeName} checkout link`}
                 className="size-10 rounded-lg"
-                onClick={() => copyText(shopifyCartPageUrl, 'Cart link copied')}
+                onClick={() => copyText(shopifyCheckoutUrl, 'Checkout link copied')}
                 size="icon"
                 variant="outline">
                 {copied ? (
@@ -393,17 +406,27 @@ function StoreGroupSection({
           )
         ) : group.storeKind === 'woocommerce' ? (
           <>
-            <Button
-              asChild
-              className="h-10 flex-1 rounded-lg text-[13px] font-medium">
-              <a
-                href={storeCartHref}
-                rel="noopener noreferrer"
-                target="_blank">
-                Open {group.storeName} cart
+            {wooAddUrls.length <= 1 ? (
+              <Button
+                asChild
+                className="h-10 flex-1 rounded-lg text-[13px] font-medium"
+                disabled={!wooAddUrls.length}>
+                <a
+                  href={wooAddUrls[0] ?? storeCartHref}
+                  rel="noopener noreferrer"
+                  target="_blank">
+                  Add &amp; open {group.storeName} cart
+                  <ExternalLink className="size-3.5" />
+                </a>
+              </Button>
+            ) : (
+              <Button
+                className="h-10 flex-1 rounded-lg text-[13px] font-medium"
+                onClick={addAllWooItems}>
+                Add {wooAddUrls.length} items to {group.storeName} cart
                 <ExternalLink className="size-3.5" />
-              </a>
-            </Button>
+              </Button>
+            )}
 
             <Button
               aria-label="Copy shopping list"
@@ -429,18 +452,6 @@ function StoreGroupSection({
               Open {buyableItems.length}{' '}
               {buyableItems.length === 1 ? 'item' : 'items'}
               <ExternalLink className="size-3.5" />
-            </Button>
-
-            <Button
-              asChild
-              className="h-10 rounded-lg px-3.5 text-[13px]"
-              variant="outline">
-              <a
-                href={storeCartHref}
-                rel="noopener noreferrer"
-                target="_blank">
-                Store cart
-              </a>
             </Button>
 
             <Button
@@ -786,6 +797,11 @@ export function FloatingDock() {
     }
   }, [bagVisible, validationSig, queryClient])
 
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => {
+    setMounted(true)
+  }, [])
+
   const shopifyGroupsWithUrls = groups
     .map(g => {
       const buyable = g.items.filter(i => statuses[i.key]?.available !== false)
@@ -793,9 +809,7 @@ export function FloatingDock() {
         group: g,
         url:
           g.storeKind === 'shopify'
-            ? buildShopifyCheckoutUrl(g.storeOrigin, buyable, {
-                storefrontPage: true
-              })
+            ? buildShopifyCheckoutUrl(g.storeOrigin, buyable)
             : null
       }
     })
@@ -807,15 +821,27 @@ export function FloatingDock() {
     0
   )
 
-  const previews = items
-    .map(i => i.image)
-    .filter(Boolean)
-    .slice(0, 3)
+  const displayCount = mounted ? count : 0
+  const displayTotal = mounted ? liveGrandTotal || grandTotal : 0
+  const previews = mounted
+    ? items
+        .map(i => i.image)
+        .filter(Boolean)
+        .slice(0, 3)
+    : []
 
-  const singleShopifyCartUrl =
-    groups.length === 1 && groups[0].storeKind === 'shopify'
-      ? groups[0].shopifyCartPageUrl
-      : null
+  const singleDirectCartUrl = mounted && groups.length === 1
+    ? groups[0].storeKind === 'shopify'
+      ? groups[0].shopifyCheckoutUrl
+      : groups[0].storeKind === 'woocommerce' && groups[0].items.length === 1
+        ? buildWooCommerceItemUrl(
+            groups[0].storeOrigin,
+            groups[0].items[0].variantId,
+            groups[0].items[0].qty,
+            groups[0].items[0].url
+          )
+        : null
+    : null
 
   // --- Inspector state ---
   const [url, setUrl] = useState('')
@@ -1108,10 +1134,10 @@ export function FloatingDock() {
           )}
 
           <span className="tabular-nums">
-            {count > 0 ? (
+            {displayCount > 0 ? (
               <>
-                Bag <span className="opacity-55">·</span> {count}
-                {totalLabel(liveGrandTotal || grandTotal, groups)}
+                Bag <span className="opacity-55">·</span> {displayCount}
+                {totalLabel(displayTotal, groups)}
               </>
             ) : (
               'Bag'
@@ -1119,15 +1145,15 @@ export function FloatingDock() {
           </span>
         </button>
 
-        {singleShopifyCartUrl && (
+        {singleDirectCartUrl && (
           <a
-            aria-label={`Open ${groups[0].storeName} cart`}
+            aria-label={`Checkout on ${groups[0].storeName}`}
             className="border-border/50 hover:bg-primary hover:text-primary-foreground flex h-10 items-center gap-1.5 border-l px-3 text-[13px] font-medium transition-colors"
-            href={singleShopifyCartUrl}
+            href={singleDirectCartUrl}
             rel="noopener noreferrer"
             target="_blank"
-            title={`Open prefilled cart on ${groups[0].storeName}`}>
-            <span className="hidden sm:inline">Cart</span>
+            title={`Open prefilled checkout on ${groups[0].storeName}`}>
+            <span className="hidden sm:inline">Checkout</span>
             <ExternalLink className="size-3.5" />
           </a>
         )}

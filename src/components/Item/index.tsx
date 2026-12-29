@@ -31,7 +31,12 @@ import type { InspectResult } from '~/pages/api/inspect'
 import { Badge } from '../ui/badge'
 import { Card, CardContent } from '../ui/card'
 import { Loader } from '../ui/loader'
-import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover'
+import {
+  Popover,
+  PopoverAnchor,
+  PopoverContent,
+  PopoverTrigger
+} from '../ui/popover'
 
 export interface ItemProps {
   product: CompactProduct
@@ -414,7 +419,7 @@ function InspectQuickAdd({
 
   return (
     <Popover onOpenChange={setOpen} open={open}>
-      <PopoverTrigger asChild>
+      <PopoverAnchor asChild>
         <button
           className={cn(
             PILL,
@@ -446,7 +451,7 @@ function InspectQuickAdd({
                 : 'Add'}
           </span>
         </button>
-      </PopoverTrigger>
+      </PopoverAnchor>
 
       <PopoverContent
         align="start"

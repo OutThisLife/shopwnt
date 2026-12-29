@@ -41,7 +41,7 @@ describe('cart URL builders & grouping', () => {
     ).toBeNull()
   })
 
-  it('builds WooCommerce per-item add-to-cart URLs', () => {
+  it('builds WooCommerce per-item add-to-cart URLs for variable and simple products', () => {
     expect(
       buildWooCommerceItemUrl(
         'https://shop.example.com',
@@ -49,7 +49,16 @@ describe('cart URL builders & grouping', () => {
         2,
         'https://shop.example.com/product/dress'
       )
-    ).toBe('https://shop.example.com/?add-to-cart=8841&quantity=2')
+    ).toBe('https://shop.example.com/cart/?add-to-cart=8841&quantity=2')
+
+    expect(
+      buildWooCommerceItemUrl(
+        'https://shop.example.com',
+        '226207-default',
+        1,
+        'https://shop.example.com/product/cuffs'
+      )
+    ).toBe('https://shop.example.com/cart/?add-to-cart=226207&quantity=1')
   })
 
   it('groups items by store and formats shopping lists', () => {

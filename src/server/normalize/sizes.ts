@@ -353,6 +353,32 @@ const isWaistContext = (ctx: ParseSizeContext): boolean => {
   return false
 }
 
+const DESIGNER_NUMERIC_TO_ALPHA: Record<string, string> = {
+  '0': 'XS',
+  '1': 'S',
+  '2': 'M',
+  '3': 'L',
+  '4': 'XL',
+  '5': 'XXL'
+}
+
+const isDesignerNumericContext = (ctx: ParseSizeContext): boolean => {
+  if (isShoeContext(ctx) || !ctx.siblingLabels?.length) return false
+  let smallIntCount = 0
+  let hasOddSmall = false
+  for (const s of ctx.siblingLabels) {
+    const t = s.trim().replace(/^(?:size|sz)\s*/i, '')
+    if (/^[0-5]$/.test(t)) {
+      smallIntCount++
+      if (t === '1' || t === '3' || t === '5') hasOddSmall = true
+    } else if (/^(?:6|8|10|12|14|16)$/.test(t)) {
+      // Presence of standard even US dress sizes means this is a US dress run, not 0-4 vanity sizing.
+      return false
+    }
+  }
+  return hasOddSmall && smallIntCount >= 2
+}
+
 const isDressUsContext = (ctx: ParseSizeContext): boolean => {
   if (!ctx.siblingLabels?.length) return false
   let evenCount = 0
@@ -560,6 +586,14 @@ export const parseSize = (
     // 23..42 -> waist
     if (Number.isInteger(n) && n >= 23 && n <= 42) {
       return { family: 'waist', canonicalSizes: [String(n)] }
+    }
+
+    // Designer consecutive numeric vanity sizing (0/1/2/3/4 -> XS/S/M/L/XL, e.g. James Perse, Sandro, Zimmermann)
+    if (
+      DESIGNER_NUMERIC_TO_ALPHA[tok] &&
+      isDesignerNumericContext(ctx)
+    ) {
+      return { family: 'alpha', canonicalSizes: [DESIGNER_NUMERIC_TO_ALPHA[tok]] }
     }
 
     // 00, 0, 2, 4, 6, 8, 10, 12, 14, 16 -> US dress
