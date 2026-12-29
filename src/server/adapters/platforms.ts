@@ -10,7 +10,12 @@ import {
 } from './types'
 
 const WC_PER_PAGE = 100
-const WC_MAX_PAGES = 5
+const WC_MAX_PAGES = 15
+const WC_BATCH_SIZE = 5
+const WC_ENDPOINTS = [
+  '/wp-json/wc/store/v1/products',
+  '/wp-json/wc/store/products'
+] as const
 
 interface WcProduct {
   id?: number | string
@@ -44,13 +49,15 @@ interface WcProduct {
 
 const decodeEntities = (s: string): string =>
   s
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) =>
+      String.fromCharCode(Number.parseInt(h, 16))
+    )
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
-    .replace(/&#039;|&apos;|&#8217;/g, "'")
-    .replace(/&#8211;/g, '–')
-    .replace(/&#8212;/g, '—')
+    .replace(/&apos;/g, "'")
 
 const wcMoney = (raw: string | undefined, minorUnit = 2): string => {
   const n = Number(raw)
@@ -172,62 +179,81 @@ export const tryFetchWooCommerce = async (
   storeId: string
 ): Promise<IProduct[] | null> => {
   const origin = storeOrigin(storeId)
+  let activeEndpoint: string | null = null
+  let firstRes: Response | null = null
+  let firstRaw: WcProduct[] | null = null
+
+  for (const endpoint of WC_ENDPOINTS) {
+    try {
+      const res = await safeFetch(
+        `${origin}${endpoint}?per_page=${WC_PER_PAGE}&page=1`,
+        {
+          headers: JSON_HEADERS,
+          timeoutMs: 8_000,
+          retries: 0
+        }
+      )
+
+      if (!res.ok || !res.headers.get('content-type')?.includes('json')) {
+        continue
+      }
+
+      const data = (await res.json().catch(() => null)) as unknown
+
+      if (Array.isArray(data) && data.length > 0) {
+        activeEndpoint = endpoint
+        firstRes = res
+        firstRaw = data as WcProduct[]
+        break
+      }
+    } catch {
+      continue
+    }
+  }
+
+  if (!activeEndpoint || !firstRes || !firstRaw) {
+    return null
+  }
+
   const pageUrl = (n: number) =>
-    `${origin}/wp-json/wc/store/v1/products?per_page=${WC_PER_PAGE}&page=${n}`
-
-  let firstRes: Response
-
-  try {
-    firstRes = await safeFetch(pageUrl(1), {
-      headers: JSON_HEADERS,
-      timeoutMs: 7_000,
-      retries: 0
-    })
-  } catch {
-    return null
-  }
-
-  if (!firstRes.ok || !firstRes.headers.get('content-type')?.includes('json')) {
-    return null
-  }
-
-  const firstRaw = (await firstRes.json().catch(() => null)) as unknown
-
-  if (!Array.isArray(firstRaw) || !firstRaw.length) {
-    return null
-  }
+    `${origin}${activeEndpoint}?per_page=${WC_PER_PAGE}&page=${n}`
 
   const totalPages = Math.min(
     Number(firstRes.headers.get('x-wp-totalpages')) || 1,
     WC_MAX_PAGES
   )
 
-  const pages: WcProduct[][] = [firstRaw as WcProduct[]]
+  const pages: WcProduct[][] = [firstRaw]
 
   if (totalPages > 1 && firstRaw.length >= WC_PER_PAGE) {
-    const rest = await Promise.all(
-      Array.from({ length: totalPages - 1 }, (_, i) => i + 2).map(async n => {
-        try {
-          const res = await safeFetch(pageUrl(n), {
-            headers: JSON_HEADERS,
-            timeoutMs: 8_000,
-            retries: 0
-          })
+    const remaining = Array.from({ length: totalPages - 1 }, (_, i) => i + 2)
 
-          if (!res.ok) {
+    for (let i = 0; i < remaining.length; i += WC_BATCH_SIZE) {
+      const batch = remaining.slice(i, i + WC_BATCH_SIZE)
+      const results = await Promise.all(
+        batch.map(async n => {
+          try {
+            const res = await safeFetch(pageUrl(n), {
+              headers: JSON_HEADERS,
+              timeoutMs: 10_000,
+              retries: 1
+            })
+
+            if (!res.ok) {
+              return []
+            }
+
+            const data = (await res.json().catch(() => null)) as unknown
+
+            return Array.isArray(data) ? (data as WcProduct[]) : []
+          } catch {
             return []
           }
+        })
+      )
 
-          const data = (await res.json().catch(() => null)) as unknown
-
-          return Array.isArray(data) ? (data as WcProduct[]) : []
-        } catch {
-          return []
-        }
-      })
-    )
-
-    pages.push(...rest)
+      pages.push(...results)
+    }
   }
 
   const products = pages

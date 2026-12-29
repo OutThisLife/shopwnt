@@ -165,7 +165,7 @@ const cachedWebCatalog = unstable_cache(
       body: (await compress(JSON.stringify(result.items))).toString('base64')
     }
   },
-  ['web-catalog-v2'],
+  ['web-catalog-v3'],
   { revalidate: 300 }
 )
 

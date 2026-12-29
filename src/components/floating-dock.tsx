@@ -41,7 +41,6 @@ import {
 } from '~/lib'
 import { cn } from '~/lib/utils'
 import type { InspectResult, InspectVariant } from '~/pages/api/inspect'
-import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Loader } from './ui/loader'
@@ -84,9 +83,9 @@ function CartItemRow({
   )
 
   return (
-    <li className={cn('flex gap-2.5 py-2.5', soldOut && 'opacity-70')}>
+    <li className={cn('flex gap-4 py-4', soldOut && 'opacity-65')}>
       <a
-        className="bg-muted/50 relative aspect-3/4 w-13 shrink-0 overflow-hidden rounded-md border"
+        className="bg-muted/50 relative aspect-3/4 w-[74px] shrink-0 overflow-hidden rounded-lg border"
         href={item.url}
         rel="noopener noreferrer"
         target="_blank">
@@ -102,22 +101,22 @@ function CartItemRow({
         ) : null}
       </a>
 
-      <div className="flex min-w-0 flex-1 flex-col justify-between gap-1">
-        <div className="flex items-start justify-between gap-1.5">
+      <div className="flex min-w-0 flex-1 flex-col justify-between gap-2.5">
+        <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <a
-              className="hover:text-primary line-clamp-2 text-xs leading-snug font-medium hover:underline"
+              className="hover:text-primary line-clamp-2 text-[13.5px] leading-snug font-medium hover:underline"
               href={item.url}
               rel="noopener noreferrer"
               target="_blank">
               {item.title}
             </a>
 
-            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+            <div className="mt-2 flex flex-wrap items-center gap-2">
               {switchableVariants && switchableVariants.length > 1 ? (
                 <select
                   aria-label={`Change size for ${item.title}`}
-                  className="border-border bg-background h-5 rounded border px-1 text-[11px] font-medium"
+                  className="border-border bg-background h-8 rounded-md border px-2 text-[12px] font-medium"
                   onChange={e => {
                     const next = switchableVariants.find(
                       v => v.id === e.target.value
@@ -138,20 +137,20 @@ function CartItemRow({
                   ))}
                 </select>
               ) : item.sizeLabel && item.sizeLabel !== 'Default' ? (
-                <span className="text-muted-foreground text-[11px]">
+                <span className="text-muted-foreground text-[12px]">
                   {item.sizeLabel}
                 </span>
               ) : null}
 
               {soldOut && (
-                <span className="text-destructive inline-flex items-center gap-0.5 text-[11px] font-medium">
-                  <TriangleAlert className="size-3" />
+                <span className="text-destructive inline-flex items-center gap-1 text-[12px] font-medium">
+                  <TriangleAlert className="size-3.5" />
                   Sold out
                 </span>
               )}
 
               {priceChanged && liveStatus?.livePriceCents !== null && (
-                <span className="text-primary text-[11px] font-medium">
+                <span className="text-primary text-[12px] font-medium">
                   Now {formatMoney(liveStatus.livePriceCents, item.currency)}
                 </span>
               )}
@@ -160,38 +159,38 @@ function CartItemRow({
 
           <button
             aria-label={`Remove ${item.title}`}
-            className="text-muted-foreground hover:text-destructive shrink-0 rounded p-0.5 transition-colors"
+            className="text-muted-foreground hover:text-destructive shrink-0 rounded-md p-1.5 transition-colors"
             onClick={() => remove(item.key)}
             type="button">
-            <Trash2 className="size-3.5" />
+            <Trash2 className="size-4" />
           </button>
         </div>
 
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1">
+        <div className="flex items-center justify-between gap-3">
+          <div className="border-border inline-flex items-center rounded-md border">
             <button
               aria-label="Decrease quantity"
-              className="border-border hover:bg-accent grid size-5 place-items-center rounded border transition-colors"
+              className="hover:bg-accent grid h-8 w-8 place-items-center transition-colors"
               onClick={() => setQty({ key: item.key, qty: item.qty - 1 })}
               type="button">
-              <Minus className="size-2.5" />
+              <Minus className="size-3.5" />
             </button>
-            <span className="min-w-5 text-center text-[11px] font-medium tabular-nums">
+            <span className="min-w-8 text-center text-[13px] font-medium tabular-nums">
               {item.qty}
             </span>
             <button
               aria-label="Increase quantity"
-              className="border-border hover:bg-accent grid size-5 place-items-center rounded border transition-colors"
+              className="hover:bg-accent grid h-8 w-8 place-items-center transition-colors"
               onClick={() => setQty({ key: item.key, qty: item.qty + 1 })}
               type="button">
-              <Plus className="size-2.5" />
+              <Plus className="size-3.5" />
             </button>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3">
             {item.storeKind === 'woocommerce' && !soldOut && (
               <a
-                className="text-primary text-[11px] font-medium hover:underline"
+                className="text-primary text-[12.5px] font-medium hover:underline"
                 href={buildWooCommerceItemUrl(
                   item.storeOrigin,
                   item.variantId,
@@ -200,23 +199,23 @@ function CartItemRow({
                 )}
                 rel="noopener noreferrer"
                 target="_blank">
-                Add
+                Add to store
               </a>
             )}
 
             {item.storeKind !== 'shopify' &&
               item.storeKind !== 'woocommerce' && (
                 <a
-                  className="text-muted-foreground hover:text-primary inline-flex items-center gap-0.5 text-[11px] hover:underline"
+                  className="text-muted-foreground hover:text-primary inline-flex items-center gap-1 text-[12.5px] hover:underline"
                   href={item.url}
                   rel="noopener noreferrer"
                   target="_blank">
                   Open
-                  <ExternalLink className="size-2.5" />
+                  <ExternalLink className="size-3.5" />
                 </a>
               )}
 
-            <span className="text-xs font-medium tabular-nums">
+            <span className="text-[14px] font-semibold tabular-nums">
               {formatMoney(effectivePriceCents * item.qty, item.currency)}
             </span>
           </div>
@@ -226,7 +225,7 @@ function CartItemRow({
   )
 }
 
-function StoreGroupCard({
+function StoreGroupSection({
   group,
   statuses
 }: {
@@ -308,33 +307,33 @@ function StoreGroupCard({
   }
 
   return (
-    <section className="rounded-lg border p-2.5">
-      <div className="flex items-center justify-between gap-2 pb-1.5">
-        <div className="min-w-0">
+    <section className="px-5 py-4">
+      <div className="flex items-baseline justify-between gap-3 pb-2">
+        <div className="flex min-w-0 items-baseline gap-2.5">
           <a
-            className="hover:text-primary inline-flex max-w-full items-center gap-1 text-xs font-semibold hover:underline"
+            className="hover:text-primary inline-flex max-w-full items-center gap-1.5 text-[14px] font-semibold hover:underline"
             href={storeCartHref}
             rel="noopener noreferrer"
             target="_blank"
             title={`Open ${group.storeName} cart`}>
             <span className="truncate">{group.storeName}</span>
-            <ExternalLink className="size-3 shrink-0 opacity-50" />
+            <ExternalLink className="size-3.5 shrink-0 opacity-50" />
           </a>
-          <p className="text-muted-foreground text-[11px] tabular-nums">
+          <span className="text-muted-foreground shrink-0 text-[12px] tabular-nums">
             {group.itemCount} {group.itemCount === 1 ? 'item' : 'items'} ·{' '}
             {formatMoney(liveSubtotal, group.currency)}
-          </p>
+          </span>
         </div>
 
         <button
-          className="text-muted-foreground hover:text-destructive rounded px-1.5 py-0.5 text-[11px] transition-colors"
+          className="text-muted-foreground hover:text-destructive shrink-0 text-[12px] transition-colors"
           onClick={() => clearStore(group.storeId)}
           type="button">
           Clear
         </button>
       </div>
 
-      <ul className="divide-border/70 divide-y border-t">
+      <ul className="divide-border/60 divide-y">
         {group.items.map(item => (
           <CartItemRow
             item={item}
@@ -344,24 +343,25 @@ function StoreGroupCard({
         ))}
       </ul>
 
-      <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t pt-2">
+      <div className="mt-2 flex flex-wrap items-center gap-2 pt-2">
         {group.storeKind === 'shopify' ? (
           shopifyCartPageUrl && shopifyCheckoutUrl ? (
             <>
-              <Button asChild className="h-7 flex-1 text-xs" size="sm">
+              <Button
+                asChild
+                className="h-10 flex-1 rounded-lg text-[13px] font-medium">
                 <a
                   href={shopifyCartPageUrl}
                   rel="noopener noreferrer"
                   target="_blank">
-                  Open cart
-                  <ExternalLink className="size-3" />
+                  Open {group.storeName} cart
+                  <ExternalLink className="size-3.5" />
                 </a>
               </Button>
 
               <Button
                 asChild
-                className="h-7 px-2 text-xs"
-                size="sm"
+                className="h-10 rounded-lg px-3.5 text-[13px]"
                 variant="outline">
                 <a
                   href={shopifyCheckoutUrl}
@@ -373,65 +373,67 @@ function StoreGroupCard({
 
               <Button
                 aria-label={`Copy ${group.storeName} cart link`}
-                className="size-7"
+                className="size-10 rounded-lg"
                 onClick={() => copyText(shopifyCartPageUrl, 'Cart link copied')}
                 size="icon"
                 variant="outline">
                 {copied ? (
-                  <Check className="text-success size-3" />
+                  <Check className="text-success size-4" />
                 ) : (
-                  <Copy className="size-3" />
+                  <Copy className="size-4" />
                 )}
               </Button>
             </>
           ) : (
-            <Button className="h-7 flex-1 text-xs" disabled size="sm">
+            <Button
+              className="h-10 flex-1 rounded-lg text-[13px]"
+              disabled>
               All items sold out
             </Button>
           )
         ) : group.storeKind === 'woocommerce' ? (
           <>
-            <Button asChild className="h-7 flex-1 text-xs" size="sm">
+            <Button
+              asChild
+              className="h-10 flex-1 rounded-lg text-[13px] font-medium">
               <a
                 href={storeCartHref}
                 rel="noopener noreferrer"
                 target="_blank">
-                Open cart
-                <ExternalLink className="size-3" />
+                Open {group.storeName} cart
+                <ExternalLink className="size-3.5" />
               </a>
             </Button>
 
             <Button
               aria-label="Copy shopping list"
-              className="size-7"
+              className="size-10 rounded-lg"
               onClick={() =>
                 copyText(formatShoppingListText(group), 'Shopping list copied')
               }
               size="icon"
               variant="outline">
               {copied ? (
-                <Check className="text-success size-3" />
+                <Check className="text-success size-4" />
               ) : (
-                <Copy className="size-3" />
+                <Copy className="size-4" />
               )}
             </Button>
           </>
         ) : (
           <>
             <Button
-              className="h-7 flex-1 text-xs"
+              className="h-10 flex-1 rounded-lg text-[13px] font-medium"
               disabled={!buyableItems.length}
-              onClick={openAllItems}
-              size="sm">
+              onClick={openAllItems}>
               Open {buyableItems.length}{' '}
               {buyableItems.length === 1 ? 'item' : 'items'}
-              <ExternalLink className="size-3" />
+              <ExternalLink className="size-3.5" />
             </Button>
 
             <Button
               asChild
-              className="h-7 px-2 text-xs"
-              size="sm"
+              className="h-10 rounded-lg px-3.5 text-[13px]"
               variant="outline">
               <a
                 href={storeCartHref}
@@ -443,16 +445,16 @@ function StoreGroupCard({
 
             <Button
               aria-label="Copy shopping list"
-              className="size-7"
+              className="size-10 rounded-lg"
               onClick={() =>
                 copyText(formatShoppingListText(group), 'Shopping list copied')
               }
               size="icon"
               variant="outline">
               {copied ? (
-                <Check className="text-success size-3" />
+                <Check className="text-success size-4" />
               ) : (
-                <Copy className="size-3" />
+                <Copy className="size-4" />
               )}
             </Button>
           </>
@@ -512,18 +514,18 @@ function VariantRow({
     })
   }
 
-  const status = variant.hidden
-    ? { label: 'Hidden', variant: 'default' as const }
+  const statusLabel = variant.hidden
+    ? 'Hidden'
     : variant.available
-      ? { label: 'In stock', variant: 'success' as const }
-      : { label: 'Sold out', variant: 'secondary' as const }
+      ? 'In stock'
+      : 'Sold out'
 
   return (
-    <li className="rounded-lg border p-2.5">
-      <div className="flex items-start justify-between gap-2">
+    <li className="py-3.5">
+      <div className="flex items-baseline justify-between gap-3">
         <div className="min-w-0">
-          <p className="truncate text-xs font-medium">{variant.title}</p>
-          <p className="text-muted-foreground mt-0.5 text-[11px]">
+          <p className="truncate text-[13.5px] font-medium">{variant.title}</p>
+          <p className="text-muted-foreground mt-0.5 text-[12px] tabular-nums">
             {formatMoney(variant.price, 'USD')}
             {variant.availableCount !== null &&
               ` · ${variant.availableCount} in warehouse`}
@@ -532,42 +534,50 @@ function VariantRow({
           </p>
         </div>
 
-        <Badge variant={status.variant}>{status.label}</Badge>
+        <span
+          className={cn(
+            'shrink-0 text-[12px] font-medium',
+            variant.hidden
+              ? 'text-primary'
+              : variant.available
+                ? 'text-success'
+                : 'text-muted-foreground'
+          )}>
+          {statusLabel}
+        </span>
       </div>
 
       {variant.available && (
-        <div className="mt-2 flex items-center gap-1.5">
+        <div className="mt-2.5 flex items-center gap-2">
           <Button
-            className="h-7 flex-1 text-xs"
+            className="h-9 flex-1 rounded-lg text-[13px]"
             onClick={add}
-            size="sm"
             type="button">
-            <ShoppingBag className="size-3" />
+            <ShoppingBag className="size-3.5" />
             Add to bag
           </Button>
 
           <Button
             asChild
-            className="h-7 px-2 text-xs"
-            size="sm"
+            className="h-9 rounded-lg px-3 text-[13px]"
             variant="outline">
             <a href={variant.cartUrl} rel="noopener noreferrer" target="_blank">
               {variant.cartUrl === result.productUrl ? 'Open' : 'Cart'}
-              <ExternalLink className="size-3" />
+              <ExternalLink className="size-3.5" />
             </a>
           </Button>
 
           <Button
             aria-label="Copy link"
-            className="size-7"
+            className="size-9 rounded-lg"
             onClick={copy}
             size="icon"
             type="button"
             variant="outline">
             {copied ? (
-              <Check className="text-success size-3" />
+              <Check className="text-success size-4" />
             ) : (
-              <Copy className="size-3" />
+              <Copy className="size-4" />
             )}
           </Button>
         </div>
@@ -578,7 +588,7 @@ function VariantRow({
 
 /**
  * Unified floating bottom-right glass dock combining Global Bag + Variant Inspector.
- * Opens as a lightweight non-blocking floating popover (no dimmed backdrop or full-height sheet).
+ * Opens as a comfortable, non-blocking floating popover (no dimmed backdrop or full-height sheet).
  */
 export function FloatingDock() {
   const [bagOpen, setBagOpen] = useAtom(cartOpenAtom)
@@ -613,11 +623,14 @@ export function FloatingDock() {
   useEffect(() => {
     if (!dockOpen) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeDock()
+      if (e.key === 'Escape') {
+        setDockOpen(false)
+        setBagOpen(false)
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  })
+  }, [dockOpen, setBagOpen])
 
   // --- Bag state & live validation ---
   const items = useAtomValue(cartItemsAtom)
@@ -848,15 +861,15 @@ export function FloatingDock() {
       {dockOpen && (
         <div
           aria-label={tab === 'bag' ? 'Shopping bag' : 'Variant inspector'}
-          className="bg-popover/95 text-popover-foreground fixed right-4 bottom-18 z-50 flex max-h-[min(34rem,calc(100dvh-7.5rem))] w-[min(24rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border shadow-xl backdrop-blur-md sm:right-6 sm:bottom-20"
+          className="bg-popover/96 text-popover-foreground fixed right-4 bottom-[4.75rem] z-50 flex max-h-[min(680px,calc(100dvh-6.75rem))] w-[min(460px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border shadow-2xl backdrop-blur-xl sm:right-6 sm:bottom-[5.25rem]"
           role="dialog">
-          <div className="flex items-center justify-between gap-2 border-b px-2.5 py-2">
-            <div className="bg-muted/70 flex items-center rounded-lg p-0.5">
+          <div className="flex items-center justify-between gap-3 border-b px-5 py-3.5">
+            <div className="flex items-center gap-5">
               <button
                 className={cn(
-                  'flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors',
+                  'relative flex items-center gap-2 pb-0.5 text-[14px] font-medium transition-colors',
                   tab === 'bag'
-                    ? 'bg-background text-foreground shadow-2xs'
+                    ? 'text-foreground'
                     : 'text-muted-foreground hover:text-foreground'
                 )}
                 onClick={() => {
@@ -864,20 +877,23 @@ export function FloatingDock() {
                   setBagOpen(true)
                 }}
                 type="button">
-                <ShoppingBag className="size-3.5" />
+                <ShoppingBag className="size-4" />
                 <span>Bag</span>
                 {count > 0 && (
                   <span className="text-muted-foreground tabular-nums">
-                    ({count})
+                    {count}
                   </span>
+                )}
+                {tab === 'bag' && (
+                  <span className="bg-foreground absolute -bottom-3.5 left-0 right-0 h-[2px]" />
                 )}
               </button>
 
               <button
                 className={cn(
-                  'flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors',
+                  'relative flex items-center gap-2 pb-0.5 text-[14px] font-medium transition-colors',
                   tab === 'inspect'
-                    ? 'bg-background text-foreground shadow-2xs'
+                    ? 'text-foreground'
                     : 'text-muted-foreground hover:text-foreground'
                 )}
                 onClick={() => {
@@ -885,15 +901,18 @@ export function FloatingDock() {
                   setBagOpen(false)
                 }}
                 type="button">
-                <ScanSearch className="size-3.5" />
+                <ScanSearch className="size-4" />
                 <span>Inspect</span>
+                {tab === 'inspect' && (
+                  <span className="bg-foreground absolute -bottom-3.5 left-0 right-0 h-[2px]" />
+                )}
               </button>
             </div>
 
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-2">
               {tab === 'bag' && items.length > 0 && (
                 <button
-                  className="text-muted-foreground hover:text-destructive rounded px-1.5 py-1 text-[11px] transition-colors"
+                  className="text-muted-foreground hover:text-destructive rounded-md px-2 py-1 text-[12px] transition-colors"
                   onClick={() => clearAll()}
                   type="button">
                   Clear all
@@ -902,36 +921,36 @@ export function FloatingDock() {
 
               <button
                 aria-label="Close"
-                className="text-muted-foreground hover:bg-foreground/10 hover:text-foreground grid size-6 place-items-center rounded-md transition-colors"
+                className="text-muted-foreground hover:bg-foreground/10 hover:text-foreground grid size-8 place-items-center rounded-lg transition-colors"
                 onClick={closeDock}
                 type="button">
-                <X className="size-3.5" />
+                <X className="size-4" />
               </button>
             </div>
           </div>
 
           {tab === 'bag' ? (
             <>
-              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3">
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
                 {checking && (
-                  <p className="text-muted-foreground mb-2 text-[11px]">
+                  <p className="text-muted-foreground border-b px-5 py-2 text-[12px]">
                     Checking live stock and prices…
                   </p>
                 )}
 
                 {!items.length ? (
-                  <div className="flex flex-col items-center justify-center gap-1.5 py-8 text-center">
-                    <ShoppingBag className="text-muted-foreground size-5 opacity-60" />
-                    <p className="text-xs font-medium">Your bag is empty</p>
-                    <p className="text-muted-foreground max-w-[16rem] text-[11px]">
-                      Click any size pill or Add button on a card to collect
+                  <div className="flex flex-col items-center justify-center gap-2 px-6 py-16 text-center">
+                    <ShoppingBag className="text-muted-foreground size-6 opacity-50" />
+                    <p className="text-[14px] font-medium">Your bag is empty</p>
+                    <p className="text-muted-foreground max-w-[260px] text-[12.5px] leading-relaxed">
+                      Click any size or Add button on a product card to collect
                       items across stores.
                     </p>
                   </div>
                 ) : (
-                  <div className="flex flex-col gap-2.5">
+                  <div className="divide-border divide-y">
                     {groups.map(group => (
-                      <StoreGroupCard
+                      <StoreGroupSection
                         group={group}
                         key={group.storeId}
                         statuses={statuses}
@@ -942,13 +961,13 @@ export function FloatingDock() {
               </div>
 
               {items.length > 0 && (
-                <div className="border-t px-3 py-2.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-muted-foreground">
+                <div className="bg-muted/25 border-t px-5 py-4">
+                  <div className="flex items-baseline justify-between">
+                    <span className="text-muted-foreground text-[13px]">
                       Estimated total ({groups.length}{' '}
                       {groups.length === 1 ? 'store' : 'stores'})
                     </span>
-                    <span className="text-sm font-semibold tabular-nums">
+                    <span className="text-[17px] font-semibold tabular-nums">
                       {formatMoney(
                         liveGrandTotal || grandTotal,
                         groups[0]?.currency || 'USD'
@@ -958,7 +977,7 @@ export function FloatingDock() {
 
                   {shopifyGroupsWithUrls.length >= 2 && (
                     <Button
-                      className="mt-2 h-8 w-full text-xs"
+                      className="mt-3 h-10 w-full rounded-lg text-[13px] font-medium"
                       onClick={() => {
                         let blocked = 0
                         for (const entry of shopifyGroupsWithUrls) {
@@ -982,10 +1001,9 @@ export function FloatingDock() {
                             }
                           )
                         }
-                      }}
-                      size="sm">
+                      }}>
                       Open all {shopifyGroupsWithUrls.length} Shopify carts
-                      <ExternalLink className="size-3" />
+                      <ExternalLink className="size-3.5" />
                     </Button>
                   )}
                 </div>
@@ -994,43 +1012,42 @@ export function FloatingDock() {
           ) : (
             <>
               <form
-                className="flex items-center gap-2 border-b p-3"
+                className="flex items-center gap-2.5 border-b px-5 py-3.5"
                 onSubmit={submitInspect}>
                 <Input
                   aria-label="Product URL"
-                  className="h-8 text-xs"
+                  className="h-10 text-[13px]"
                   onChange={e => setUrl(e.target.value)}
                   placeholder="store.com/products/handle"
                   ref={inputRef}
                   value={url}
                 />
                 <Button
-                  className="h-8 text-xs"
+                  className="h-10 rounded-lg px-4 text-[13px]"
                   disabled={loading}
-                  size="sm"
                   type="submit">
                   {loading ? <Loader /> : 'Check'}
                 </Button>
               </form>
 
-              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3">
-                {error && <p className="text-destructive text-xs">{error}</p>}
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">
+                {error && <p className="text-destructive text-[13px]">{error}</p>}
 
                 {!error && !result && !loading && (
-                  <p className="text-muted-foreground text-xs leading-relaxed">
-                    Paste any product URL (Shopify, O-Mighty, or any store with
-                    size/variant markup) to see hidden/available options and add
-                    them straight to your bag.
+                  <p className="text-muted-foreground text-[13px] leading-relaxed">
+                    Paste any product URL (Shopify, WooCommerce, O-Mighty, or
+                    any store with variant markup) to check hidden or in-stock
+                    sizes and add straight to your bag.
                   </p>
                 )}
 
                 {result && (
                   <>
-                    <div className="mb-2">
-                      <p className="truncate text-xs font-medium">
+                    <div className="border-b pb-3">
+                      <p className="truncate text-[14px] font-medium">
                         {result.title}
                       </p>
-                      <p className="text-muted-foreground text-[11px]">
+                      <p className="text-muted-foreground mt-0.5 text-[12px]">
                         {result.variants.length} variant
                         {result.variants.length === 1 ? '' : 's'}
                         {hiddenCount > 0 &&
@@ -1038,7 +1055,7 @@ export function FloatingDock() {
                       </p>
                     </div>
 
-                    <ul className="flex flex-col gap-2">
+                    <ul className="divide-border/60 divide-y">
                       {result.variants.map(v => (
                         <VariantRow
                           key={v.id}
@@ -1059,12 +1076,14 @@ export function FloatingDock() {
         </div>
       )}
 
-      {/* Unified bottom-right floating glass dock: Bag + direct cart link + Variant Inspector */}
-      <div className="glass fixed right-4 bottom-4 z-50 flex items-center rounded-full p-1 sm:right-6 sm:bottom-6">
+      {/* Unified bottom-right floating liquid-glass dock: Bag + direct cart link + Variant Inspector */}
+      <div
+        className="glass fixed right-4 bottom-4 z-50 flex items-center rounded-full p-1.5 sm:right-6 sm:bottom-6"
+        data-slot="dock">
         <button
           aria-label={count > 0 ? `Open bag (${count} items)` : 'Open bag'}
           className={cn(
-            'hover:bg-foreground/5 flex h-9 items-center gap-2 rounded-full px-3 text-xs font-medium transition-colors',
+            'flex h-10 items-center gap-2.5 rounded-full px-3.5 text-[13px] font-medium transition-colors',
             dockOpen && tab === 'bag' && 'bg-foreground/10'
           )}
           onClick={() => toggleTab('bag')}
@@ -1076,7 +1095,7 @@ export function FloatingDock() {
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   alt=""
-                  className="border-background bg-muted size-6 rounded-full border object-cover"
+                  className="border-background bg-muted size-7 rounded-full border object-cover"
                   decoding="async"
                   key={`${src}-${i}`}
                   loading="lazy"
@@ -1085,13 +1104,13 @@ export function FloatingDock() {
               ))}
             </span>
           ) : (
-            <ShoppingBag className="size-4 opacity-75" />
+            <ShoppingBag className="size-4 opacity-80" />
           )}
 
           <span className="tabular-nums">
             {count > 0 ? (
               <>
-                Bag <span className="opacity-60">·</span> {count}
+                Bag <span className="opacity-55">·</span> {count}
                 {totalLabel(liveGrandTotal || grandTotal, groups)}
               </>
             ) : (
@@ -1103,7 +1122,7 @@ export function FloatingDock() {
         {singleShopifyCartUrl && (
           <a
             aria-label={`Open ${groups[0].storeName} cart`}
-            className="border-border/50 hover:bg-primary hover:text-primary-foreground flex h-9 items-center gap-1 border-l px-2.5 text-xs font-medium transition-colors"
+            className="border-border/50 hover:bg-primary hover:text-primary-foreground flex h-10 items-center gap-1.5 border-l px-3 text-[13px] font-medium transition-colors"
             href={singleShopifyCartUrl}
             rel="noopener noreferrer"
             target="_blank"
@@ -1120,7 +1139,7 @@ export function FloatingDock() {
               : 'Open variant inspector'
           }
           className={cn(
-            'border-border/50 hover:bg-foreground/5 grid h-9 w-9 place-items-center rounded-r-full border-l transition-colors',
+            'border-border/50 grid h-10 w-10 place-items-center rounded-r-full border-l transition-colors',
             dockOpen && tab === 'inspect' && 'bg-foreground/10'
           )}
           onClick={() => toggleTab('inspect')}
@@ -1129,7 +1148,7 @@ export function FloatingDock() {
           {dockOpen && tab === 'inspect' ? (
             <X className="size-4" />
           ) : (
-            <ScanSearch className="size-4 opacity-75" />
+            <ScanSearch className="size-4 opacity-80" />
           )}
         </button>
       </div>
@@ -1141,7 +1160,7 @@ const totalLabel = (cents: number, groups: CartStoreGroup[]) =>
   cents > 0 ? (
     <>
       {' '}
-      <span className="opacity-60">·</span>{' '}
+      <span className="opacity-55">·</span>{' '}
       {formatMoney(cents, groups[0]?.currency || 'USD')}
     </>
   ) : null
