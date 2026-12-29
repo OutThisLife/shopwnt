@@ -1,4 +1,4 @@
-import type { Product as IProduct } from '~/../types'
+import type { Product as IProduct, SizePill } from '~/../types'
 import { arrivedAt, clean, fetcher, revisedAt } from '~/lib'
 import { isShopifySlug, normalizeStoreId } from '~/lib/store-id'
 import { fetchStoreCatalog } from './adapters'
@@ -169,8 +169,46 @@ interface Meta {
   price: number
   arrived: number
   revised: number
+  sizes: SizePill[]
   values: Record<string, string[]>
   folded: Record<string, Set<string>>
+}
+
+const SIZE_NAMES = new Set(['size', 'sizes', 'us size', 'shoe size'])
+
+const sizesOf = (i: IProduct): SizePill[] => {
+  const idx = (i?.options ?? []).findIndex(o =>
+    SIZE_NAMES.has(foldKey(`${o?.name ?? ''}`))
+  )
+
+  if (idx < 0) {
+    return []
+  }
+
+  const vendor = i?.vendor ?? ''
+  const shopifyVendor = isShopifySlug(vendor) ? clean(vendor) : null
+  const byLabel = new Map<string, SizePill>()
+
+  for (const v of i?.variants ?? []) {
+    const label = [v.option1, v.option2, v.option3][idx]?.trim()
+    const hit = label && byLabel.get(label)
+
+    if (label && (!hit || (v.available && !hit.available))) {
+      const cartUrl =
+        v.cartUrl ??
+        (shopifyVendor && v.id
+          ? `https://${shopifyVendor}.myshopify.com/cart/${v.id}:1`
+          : (i?.url ?? null))
+
+      byLabel.set(label, {
+        label,
+        available: !!v.available,
+        cartUrl
+      })
+    }
+  }
+
+  return [...byLabel.values()]
 }
 
 const metas = new WeakMap<IProduct, Meta>()
@@ -191,6 +229,7 @@ const metaOf = (i: IProduct): Meta => {
     price: priceOf(i),
     arrived: arrivedAt(i),
     revised: revisedAt(i),
+    sizes: sizesOf(i),
     values,
     folded: Object.fromEntries(
       FACETS.map(f => [f.key, new Set(values[f.key].map(foldKey))])
@@ -440,6 +479,7 @@ export const Query = {
 
 export const Product = {
   price: (i: IProduct) => i?.variants?.[0]?.price ?? i?.price,
+  sizes: (i: IProduct) => metaOf(i).sizes,
   url: (i: IProduct) => {
     if (i?.url) {
       return i.url

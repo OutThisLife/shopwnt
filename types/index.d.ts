@@ -44,6 +44,12 @@ export interface Option {
   values: string[]
 }
 
+export interface SizePill {
+  label: string
+  available: boolean
+  cartUrl?: string | null
+}
+
 export interface Product {
   availability?: Variant
   body_html: string
@@ -56,6 +62,7 @@ export interface Product {
   price?: string
   product_type: string
   published_at: Date
+  sizes?: SizePill[]
   tags: string[]
   title: string
   updated_at: Date

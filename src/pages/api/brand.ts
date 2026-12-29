@@ -16,9 +16,19 @@ const handler = async (
     return res.status(400).json({ error: 'Invalid store identifier.' })
   }
 
+  const setEdgeCache = () => {
+    res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate')
+    res.setHeader(
+      'Vercel-CDN-Cache-Control',
+      'public, s-maxage=3600, stale-while-revalidate=86400'
+    )
+  }
+
   const hit = cache.get(storeId)
 
   if (hit && Date.now() - hit.at < TTL) {
+    setEdgeCache()
+
     return res.status(200).json({ name: hit.name })
   }
 
@@ -30,6 +40,7 @@ const handler = async (
     }
 
     cache.set(storeId, { at: Date.now(), name })
+    setEdgeCache()
 
     return res.status(200).json({ name })
   } catch {

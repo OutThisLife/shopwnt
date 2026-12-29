@@ -54,7 +54,6 @@ const QUERY = gql`
     ) {
       id
       created_at
-      handle
       price
       published_at
       title
@@ -63,21 +62,11 @@ const QUERY = gql`
       vendor
       images {
         src
-        width
-        height
       }
-      variants {
-        id
+      sizes {
+        label
         available
-        title
-        option1
-        option2
-        option3
         cartUrl
-      }
-      options {
-        name
-        values
       }
     }
   }

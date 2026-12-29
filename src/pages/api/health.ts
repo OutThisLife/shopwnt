@@ -52,6 +52,11 @@ const handler = async (
     keys.map(async key => [key, await cachedHealth(key)] as const)
   )
 
+  res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate')
+  res.setHeader(
+    'Vercel-CDN-Cache-Control',
+    'public, s-maxage=300, stale-while-revalidate=600'
+  )
   res.status(200).json({ results: Object.fromEntries(pairs) })
 }
 

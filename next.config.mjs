@@ -16,7 +16,7 @@ const nextConfig = {
 
   images: {
     formats: ['image/avif', 'image/webp'],
-    remotePatterns: [{ protocol: 'https', hostname: '**.shopify.com' }]
+    remotePatterns: [{ protocol: 'https', hostname: '**' }]
   },
 
   async headers() {

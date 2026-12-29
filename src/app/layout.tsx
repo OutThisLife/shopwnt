@@ -40,6 +40,9 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children?: ReactNode }) {
   return (
     <html className={sans.variable} lang="en" suppressHydrationWarning>
+      <head>
+        <link crossOrigin="" href="https://cdn.shopify.com" rel="preconnect" />
+      </head>
       <body
         className={cn(
           'bg-background text-foreground min-h-dvh font-sans antialiased'

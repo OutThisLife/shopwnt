@@ -1,8 +1,9 @@
 'use client'
 
 import { ExternalLink } from 'lucide-react'
+import Image from 'next/image'
 import { memo, useCallback, useEffect, useState } from 'react'
-import type { Product } from '~/../types'
+import type { Product, SizePill } from '~/../types'
 import {
   arrivedAt,
   isShopifyCdnUrl,
@@ -43,20 +44,16 @@ const shopifySrcSet = (src: string) =>
     ? [400, 640, 960].map(w => `${imageSrc(src, w)} ${w}w`).join(', ')
     : undefined
 
-/** Frosted chip shared by everything that floats on the photo. */
-const CHIP = 'bg-background/70 backdrop-blur-md'
+/** Frosted chip shared by everything that floats on the photo. Avoids
+ *  per-chip backdrop-filter blur over scroll-animated photos (which stacked
+ *  ~700 live GPU blur passes across the grid). */
+const CHIP = 'bg-background/85 shadow-2xs'
 
 /** Shared chrome for a size pill; state classes are layered per pill. */
 const PILL = cn(
   'inline-flex h-6 min-w-6 items-center justify-center rounded-full border border-border/60 px-2 text-xs font-medium transition-colors',
   CHIP
 )
-
-interface SizePill {
-  label: string
-  href?: string
-  available: boolean
-}
 
 /**
  * One pill per size, in catalog order.
@@ -69,7 +66,7 @@ interface SizePill {
 const sizesOf = (
   options: Product['options'],
   variants: Product['variants']
-) => {
+): SizePill[] => {
   const idx = (options ?? []).findIndex(
     o => `${o?.name ?? ''}`.toLowerCase() === 'size'
   )
@@ -87,7 +84,7 @@ const sizesOf = (
     if (label && (!hit || (v.available && !hit.available))) {
       byLabel.set(label, {
         label,
-        href: v.cartUrl ?? undefined,
+        cartUrl: v.cartUrl ?? undefined,
         available: !!v.available
       })
     }
@@ -112,31 +109,46 @@ function PhotoFrame({
   return (
     <div className="relative aspect-3/4 w-full overflow-hidden">
       <div className="card-window absolute inset-0">
-        {isShopify && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            aria-hidden
-            alt=""
-            className="absolute inset-0 size-full scale-110 object-cover opacity-[0.07] saturate-75"
-            decoding="async"
-            fetchPriority="low"
-            loading="lazy"
-            src={imageSrc(img.src, 64)}
+        {isShopify ? (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              aria-hidden
+              alt=""
+              className="absolute inset-0 size-full scale-110 object-cover opacity-[0.07] saturate-75"
+              decoding="async"
+              fetchPriority="low"
+              loading="lazy"
+              src={imageSrc(img.src, 64)}
+            />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              alt={title}
+              className="absolute inset-0 size-full object-contain object-center"
+              decoding={isLcpCandidate ? 'sync' : 'async'}
+              fetchPriority={
+                isLcpCandidate ? 'high' : isHiddenSlide ? 'low' : undefined
+              }
+              loading={isLcpCandidate || isHiddenSlide ? 'eager' : 'lazy'}
+              sizes={PHOTO_SIZES}
+              src={imageSrc(img.src, 960)}
+              srcSet={shopifySrcSet(img.src)}
+            />
+          </>
+        ) : (
+          <Image
+            alt={title}
+            className="object-contain object-center"
+            fetchPriority={
+              isLcpCandidate ? 'high' : isHiddenSlide ? 'low' : undefined
+            }
+            fill
+            loading={isLcpCandidate || isHiddenSlide ? 'eager' : 'lazy'}
+            quality={75}
+            sizes={PHOTO_SIZES}
+            src={img.src}
           />
         )}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          alt={title}
-          className="absolute inset-0 size-full object-contain object-center"
-          decoding={isLcpCandidate ? 'sync' : 'async'}
-          fetchPriority={
-            isLcpCandidate ? 'high' : isHiddenSlide ? 'low' : undefined
-          }
-          loading={isLcpCandidate || isHiddenSlide ? 'eager' : 'lazy'}
-          sizes={isShopify ? PHOTO_SIZES : undefined}
-          src={imageSrc(img.src, 960)}
-          srcSet={shopifySrcSet(img.src)}
-        />
       </div>
     </div>
   )
@@ -244,6 +256,7 @@ function Item({
   images = [],
   options = [],
   variants = [],
+  sizes: serverSizes,
   created_at,
   published_at,
   updated_at,
@@ -263,7 +276,7 @@ function Item({
   const revised = sortField === 'revised' && wasRevised(stamps)
   const at = revised ? revisedAt(stamps) : arrivedAt(stamps)
 
-  const sizes = sizesOf(options, variants)
+  const sizes = serverSizes ?? sizesOf(options, variants)
 
   return (
     <Card
@@ -295,7 +308,7 @@ function Item({
 
             {Number.isFinite(price) && (
               <Badge
-                className="absolute top-3 right-3 backdrop-blur-md"
+                className="absolute top-3 right-3 shadow-2xs"
                 variant="success">
                 {price.toLocaleString('en-US', {
                   currency: 'USD',
@@ -324,7 +337,8 @@ function Item({
               {/* Row keeps its height with no sizes so every card gets the
                   same breathing room under the title. */}
               <div className="flex min-h-6 flex-wrap gap-1.5">
-                {sizes.map(({ label, href, available }) => {
+                {sizes.map(({ label, cartUrl, available }) => {
+                  const href = cartUrl ?? undefined
                   const buyable = available && href
 
                   return (

@@ -72,6 +72,7 @@ const typeDefs = /* GraphQL */ `
     price: String
     product_type: String
     published_at: Date
+    sizes: [SizePill!]!
     tags: [String]
     title: String
     updated_at: Date
@@ -118,6 +119,12 @@ const typeDefs = /* GraphQL */ `
     src: String
     width: Int
     height: Int
+  }
+
+  type SizePill {
+    label: String!
+    available: Boolean!
+    cartUrl: String
   }
 
   type Option {

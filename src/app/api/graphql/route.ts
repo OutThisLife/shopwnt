@@ -28,7 +28,7 @@ const route = async (request: NextRequest) => {
     const body = await response.clone().json()
 
     // Only successful public catalog reads are cacheable, never GraphQL errors.
-    // A one-minute edge window avoids function startup without a long stock TTL.
+    // Match the 5-minute catalog TTL via edge SWR so repeat visits stay sub-150ms.
     if (body.data && !body.errors?.length) {
       response.headers.set(
         'Cache-Control',
@@ -36,7 +36,7 @@ const route = async (request: NextRequest) => {
       )
       response.headers.set(
         'Vercel-CDN-Cache-Control',
-        'public, s-maxage=30, stale-while-revalidate=30'
+        'public, s-maxage=60, stale-while-revalidate=240'
       )
     }
   }
