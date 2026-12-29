@@ -1,16 +1,18 @@
 'use client'
 
-import { useAtomValue } from 'jotai'
+import { useIsFetching } from '@tanstack/react-query'
+import { useAtom, useAtomValue } from 'jotai'
 import { Plus, Store } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import {
   activeSlugsAtom,
+  brandActiveAtom,
   brandSlugsAtom,
-  brandsReadyAtom,
-  normalizeStoreId
+  normalizeStoreId,
+  storeDisplayLabel,
+  storeNamesAtom
 } from '~/lib'
 import { useAddBrand } from '~/lib/use-add-brand'
-import { useBrand } from '~/lib/use-brand'
 import { useHoverOpen } from '~/lib/use-hover-open'
 import { cn } from '~/lib/utils'
 import { Badge } from './ui/badge'
@@ -27,17 +29,19 @@ import {
 import { Loader } from './ui/loader'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 
-/** Past this many brands one column becomes a scroll chore, so it splits. */
 const PER_COLUMN = 4
 const MAX_COLUMNS = 3
 
 function BrandOption({ slug }: { slug: string }) {
-  const { active, name, pending, resolving, toggle } = useBrand(slug)
+  const [active, toggle] = useAtom(brandActiveAtom(slug))
+  const names = useAtomValue(storeNamesAtom)
+  const fetching = useIsFetching({ queryKey: ['catalog', slug] }) > 0
+  const name = names[slug] ?? storeDisplayLabel(slug)
 
   return (
     <DropdownRow active={active} onClick={toggle}>
-      <span className={cn('flex-1', resolving && 'opacity-60')}>{name}</span>
-      {pending ? (
+      <span className="flex-1">{name}</span>
+      {active && fetching ? (
         <Loader className="opacity-60" />
       ) : (
         <DropdownCheck active={active} />
@@ -48,8 +52,8 @@ function BrandOption({ slug }: { slug: string }) {
 
 export function BrandFilter({ className }: { className?: string }) {
   const brands = useAtomValue(brandSlugsAtom)
+  const names = useAtomValue(storeNamesAtom)
   const activeCount = useAtomValue(activeSlugsAtom).length
-  const brandsReady = useAtomValue(brandsReadyAtom)
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const { addBrand, adding } = useAddBrand()
@@ -57,11 +61,12 @@ export function BrandFilter({ className }: { className?: string }) {
 
   const term = query.trim().toLowerCase()
   const shown = term
-    ? brands.filter(b => b.toLowerCase().includes(term))
+    ? brands.filter(b => {
+        const label = (names[b] ?? storeDisplayLabel(b)).toLowerCase()
+        return b.toLowerCase().includes(term) || label.includes(term)
+      })
     : brands
 
-  // Balanced columns rather than filling one before starting the next, so the
-  // panel stays a tidy block instead of an L.
   const columns = useMemo(() => {
     const n = Math.min(Math.ceil(shown.length / PER_COLUMN) || 1, MAX_COLUMNS)
     const per = Math.ceil(shown.length / n)
@@ -79,7 +84,6 @@ export function BrandFilter({ className }: { className?: string }) {
 
   const target = normalizeStoreId(query)
   const canAdd =
-    brandsReady &&
     !!term &&
     !brands.some(
       b =>
@@ -111,16 +115,14 @@ export function BrandFilter({ className }: { className?: string }) {
             onChange={e => setQuery(e.target.value)}
             onKeyDown={e => {
               if (e.key === 'Enter' && canAdd) {
-                add()
+                void add()
               }
             }}
             placeholder="Search or paste any store URL…"
             value={query}
           />
 
-          {!brandsReady ? (
-            <DropdownNotice busy>Checking stores…</DropdownNotice>
-          ) : !shown.length && !canAdd ? (
+          {!shown.length && !canAdd ? (
             <DropdownNotice>No brands found.</DropdownNotice>
           ) : (
             <div className="flex overflow-x-auto">

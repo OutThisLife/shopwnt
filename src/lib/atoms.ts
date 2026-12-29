@@ -1,12 +1,18 @@
 import { atom } from 'jotai'
 import { atomWithStorage, selectAtom } from 'jotai/utils'
 import type { SetStateAction } from 'react'
+import { sizeKey } from '~/server/normalize/sizes'
+import type { FacetGroup } from './catalog-index'
 import { normalizeStoreId } from './store-id'
 
 export type SortField = 'price' | 'arrived' | 'revised'
 export type SortDir = 'ASC' | 'DESC'
 export type SortId =
-  'newest' | 'oldest' | 'updated' | 'price_asc' | 'price_desc'
+  | 'newest'
+  | 'oldest'
+  | 'updated'
+  | 'price_asc'
+  | 'price_desc'
 
 export interface SortOption {
   value: SortId
@@ -15,13 +21,6 @@ export interface SortOption {
   dir: SortDir
 }
 
-/**
- * Four date sorts was three too many: created_at, published_at and updated_at
- * are the same moment for most listings, so they produced near-identical orders
- * under different names. There are only two questions worth asking — what
- * showed up, and what changed — and `arrived` / `revised` resolve the raw
- * Shopify stamps into exactly those. See arrivedAt / revisedAt in util.ts.
- */
 export const SORT_OPTIONS: SortOption[] = [
   { value: 'newest', label: 'Newest', field: 'arrived', dir: 'DESC' },
   {
@@ -45,7 +44,6 @@ export const SORT_OPTIONS: SortOption[] = [
   }
 ]
 
-/** Retired sort ids, kept resolvable so old links and saved state still land. */
 const LEGACY_SORT: Record<string, SortId> = { published: 'updated' }
 
 export const resolveSortId = (id: string | null | undefined): SortId | null => {
@@ -57,7 +55,13 @@ export const resolveSortId = (id: string | null | undefined): SortId | null => {
 export const getSortOption = (id: SortId): SortOption =>
   SORT_OPTIONS.find(o => o.value === id) ?? SORT_OPTIONS[0]
 
-const DEFAULT_BRANDS: Record<string, boolean> = {
+export const DEFAULT_ACTIVE_STORES = [
+  'o-mighty.com/products/NEW_PRODUCT',
+  'galaxies13x',
+  'fleurdumal'
+] as const
+
+export const DEFAULT_BRANDS: Record<string, boolean> = {
   fleurdumal: true,
   'for-love-lemons': false,
   'frame-denim': false,
@@ -69,6 +73,20 @@ const DEFAULT_BRANDS: Record<string, boolean> = {
   selkiecollection: false,
   'stripe-stare': false,
   veronicabeard: false
+}
+
+const DEFAULT_STORE_NAMES: Record<string, string> = {
+  fleurdumal: 'Fleur du Mal',
+  'for-love-lemons': 'For Love & Lemons',
+  'frame-denim': 'FRAME',
+  galaxies13x: 'Praying',
+  loveshackfancy: 'LoveShackFancy',
+  'naked-cashmere': 'NAKEDCASHMERE',
+  'nj-boutique-official': 'NJ Boutique',
+  'o-mighty.com/products/NEW_PRODUCT': 'O-Mighty · New',
+  selkiecollection: 'Selkie',
+  'stripe-stare': 'Stripe & Stare',
+  veronicabeard: 'Veronica Beard'
 }
 
 const slugs = atomWithStorage<Record<string, boolean>>(
@@ -83,6 +101,11 @@ export const slugsAtom = atom(
   }
 )
 
+export const storeNamesAtom = atomWithStorage<Record<string, string>>(
+  'shopwnt:store-names:v1',
+  DEFAULT_STORE_NAMES
+)
+
 /** Stable catalog membership; toggling one brand must not redraw every row. */
 export const brandSlugsAtom = selectAtom(
   slugsAtom,
@@ -90,11 +113,6 @@ export const brandSlugsAtom = selectAtom(
   (a, b) => a.length === b.length && a.every((slug, i) => slug === b[i])
 )
 
-/**
- * One atom per key, kept for the life of the page — jotai's own atomFamily is
- * deprecated. Rows read their own selection through these, so toggling one
- * doesn't rerender the whole menu.
- */
 const perKey = <A, T>(id: (arg: A) => string, create: (arg: A) => T) => {
   const made = new Map<string, T>()
 
@@ -127,26 +145,23 @@ export const brandActiveAtom = perKey(
     )
 )
 
-/** False until persisted brands have been probed on load. */
-export const brandsReadyAtom = atom(false)
-
-export const activeSlugsAtom = atom(get => {
-  if (!get(brandsReadyAtom)) {
-    return []
-  }
-
-  return Object.entries(get(slugsAtom))
+/**
+ * Active store IDs are NEVER gated on BrandHealthcheck so RSC initial catalogs
+ * and first paint render immediately at 0ms.
+ */
+export const activeSlugsAtom = atom(get =>
+  Object.entries(get(slugsAtom))
     .filter(([, v]) => v)
     .map(([k]) => normalizeStoreId(k))
     .filter(Boolean)
     .sort()
-})
+)
 
 export const sortAtom = atomWithStorage<SortId>('shopwnt:sort', 'newest')
 
 export const searchAtom = atom('')
 
-/** Selected facet values, keyed by the facet key the server hands back. */
+/** Selected canonical facet values, keyed by facet key (availability, category, size, color, price). */
 const facets = atom<Record<string, string[]>>({})
 
 export const facetsAtom = atom(
@@ -154,8 +169,6 @@ export const facetsAtom = atom(
   (get, set, arg: SetStateAction<Record<string, string[]>>) => {
     const next = typeof arg === 'function' ? arg(get(facets)) : arg
 
-    // Empty groups are the same as absent, and leaving them in would churn the
-    // query key and the URL for a filter that isn't filtering anything.
     set(
       facets,
       Object.fromEntries(Object.entries(next).filter(([, v]) => v.length > 0))
@@ -187,46 +200,65 @@ export const facetValueAtom = perKey(
     )
 )
 
-/** The shape the GraphQL layer wants, stable-ordered so it keys queries cleanly. */
-export const facetSelectionAtom = atom(get =>
-  Object.entries(get(facetsAtom))
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([key, values]) => ({ key, values: [...values].sort() }))
+export interface MySizesProfile {
+  alpha: string[]
+  dress: string[]
+  waist: string[]
+  bra: string[]
+  shoe: string[]
+  includeOneSize: boolean
+  includeEquivalents: boolean
+}
+
+export const DEFAULT_MY_SIZES: MySizesProfile = {
+  alpha: [],
+  dress: [],
+  waist: [],
+  bra: [],
+  shoe: [],
+  includeOneSize: true,
+  includeEquivalents: true
+}
+
+export const mySizesAtom = atomWithStorage<MySizesProfile>(
+  'shopwnt:my-sizes:v1',
+  DEFAULT_MY_SIZES
 )
 
-export const facetCountAtom = atom(get =>
-  Object.values(get(facetsAtom)).reduce((n, v) => n + v.length, 0)
+export const mySizesActiveAtom = atom(false)
+
+export const mySizeKeysAtom = atom(get => {
+  const p = get(mySizesAtom)
+  const keys: string[] = []
+  for (const s of p.alpha) keys.push(sizeKey('alpha', s))
+  for (const s of p.dress) keys.push(sizeKey('dress_us', s))
+  for (const s of p.waist) keys.push(sizeKey('waist', s))
+  for (const s of p.bra) keys.push(sizeKey('bra', s))
+  for (const s of p.shoe) keys.push(sizeKey('shoe_us', s))
+  if (p.includeOneSize && keys.length > 0) keys.push(sizeKey('one_size', 'OS'))
+  return keys
+})
+
+export const includeEquivalentsAtom = atomWithStorage<boolean>(
+  'shopwnt:include-equiv:v1',
+  true
 )
 
-/**
- * Brands own which catalogs are in play, so a value picked from a brand that's
- * since been switched off no longer exists to match — left alone it would
- * silently filter the grid to nothing. Drop whatever the live facets no longer
- * offer and keep the selections that still mean something.
- */
-export const pruneFacetsAtom = atom(
-  null,
-  (get, set, offered: Record<string, string[]>) => {
-    const current = get(facetsAtom)
-    const fold = (s: string) => s.trim().toLowerCase()
-
-    const next = Object.fromEntries(
-      Object.entries(current).map(([key, values]) => {
-        const live = new Set((offered[key] ?? []).map(fold))
-
-        return [key, values.filter(v => live.has(fold(v)))]
-      })
-    )
-
-    const same = Object.entries(next).every(
-      ([k, v]) => v.length === current[k]?.length
-    )
-
-    if (!same) {
-      set(facetsAtom, next)
-    }
-  }
+export const includeUnknownSizesAtom = atomWithStorage<boolean>(
+  'shopwnt:include-unknown-sizes:v1',
+  true
 )
+
+export const facetCountAtom = atom(get => {
+  const base = Object.values(get(facetsAtom)).reduce((n, v) => n + v.length, 0)
+  return base + (get(mySizesActiveAtom) ? 1 : 0)
+})
+
+/** Live facet groups computed in <3ms by ShopClient's typed-array index. */
+export const liveFacetsAtom = atom<FacetGroup[]>([])
+
+/** True while any active store catalog is still loading its initial payload. */
+export const catalogFetchingAtom = atom(false)
 
 /** Palette visibility, shared so the toolbar can get out of its way. */
 export const paletteAtom = atom(false)

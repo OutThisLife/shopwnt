@@ -1,3 +1,5 @@
+import type { StoreKind } from '~/lib/catalog-types'
+
 export interface Variant {
   available: boolean
   barcode?: any
@@ -19,7 +21,7 @@ export interface Variant {
   product_id: any
   requires_shipping: boolean
   sku: string
-  taxable: boolean
+  taxable: true | boolean
   title: string
   updated_at: Date
   weight_unit: string
@@ -54,6 +56,7 @@ export interface Product {
   availability?: Variant
   body_html: string
   created_at: Date
+  currency?: string
   handle: string
   url: string
   id: string
@@ -63,6 +66,8 @@ export interface Product {
   product_type: string
   published_at: Date
   sizes?: SizePill[]
+  storeKind?: StoreKind
+  storeOrigin?: string
   tags: string[]
   title: string
   updated_at: Date

@@ -3,9 +3,7 @@ import { Inter } from 'next/font/google'
 import { Suspense, type ReactNode } from 'react'
 import { Toolbar } from '~/components'
 import { BrandHealthcheck } from '~/components/brand-health'
-import { CommandPalette } from '~/components/command-palette'
-import { GlassDistortion } from '~/components/glass-distortion'
-import { Inspector } from '~/components/inspector'
+import { ClientChrome } from '~/components/client-chrome'
 import { ScrollTop } from '~/components/scroll-top'
 import { ThemeHotkey } from '~/components/theme-hotkey'
 import { UrlSync } from '~/components/url-sync'
@@ -48,8 +46,6 @@ export default function RootLayout({ children }: { children?: ReactNode }) {
           'bg-background text-foreground min-h-dvh font-sans antialiased'
         )}>
         <Providers>
-          <GlassDistortion />
-
           <Suspense fallback={null}>
             <UrlSync />
             <BrandHealthcheck />
@@ -57,16 +53,13 @@ export default function RootLayout({ children }: { children?: ReactNode }) {
 
           <Toolbar />
 
-          {/* The toolbar floats out of flow, so clear it by its own height plus
-              the inset twice over — equal air above the bar and below it. */}
           <main className="mx-auto w-full max-w-5xl px-4 pt-[calc(var(--bar-inset)*2+var(--bar-height))] pb-24 sm:px-6">
             {children}
           </main>
 
-          <CommandPalette />
+          <ClientChrome />
           <ThemeHotkey />
           <ScrollTop />
-          <Inspector />
         </Providers>
       </body>
     </html>

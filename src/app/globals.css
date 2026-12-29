@@ -3,10 +3,6 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* The whole UI runs at ~80% of the stock Tailwind scale. Overriding the base
-   tokens keeps every utility (p-4, size-4, text-sm, …) in proportion instead of
-   hand-tuning class names per component. Line heights are unitless ratios, so
-   they follow the font sizes automatically. */
 @theme {
   --spacing: 0.2rem;
 
@@ -19,40 +15,19 @@
 }
 
 :root {
-  /* Floating toolbar geometry. The page derives its top padding from these, so
-     the bar always sits with equal air above and below it. */
   --bar-inset: 0.8rem;
-  /* h-8 control + p-1 either side + the 1px border either side. */
   --bar-height: calc(2rem + 2px);
 
-  /* Liquid glass: a lit top rim and a soft underside read as a thick pane
-     rather than flat blur. The side rims close the bevel around the pill's
-     curve, and the sheen is the diagonal gloss across the face. */
-  /* The pen's three glass layers. The tint is a full colour now, not a
-     percentage — it's a wash over the distorted backdrop rather than the
-     surface itself, so it stays near-transparent. */
-  --glass-rim: oklch(1 0 0 / 0.5);
-  /* The core tint sits behind the labels and does the legibility work; it's
-     masked away at the rim so the bend and colour fringe stay visible there.
-     0.68 through the middle measures 6.6:1 against the worst backdrop. */
-  --glass-core: oklch(1 0 0 / 0.68);
-  --glass-tint: oklch(1 0 0 / 0.55);
-  --glass-shadow: oklch(0 0 0 / 0.12);
-  /* Interaction states on glass. Solid fills read as stickers on a translucent
-     pane, so hover/selection are lit washes of the same white the rim uses —
-     the surface catches more light rather than gaining a chip of colour.
-     Focus is a rim brightening instead of a ring, for the same reason. */
-  --glass-hover: oklch(1 0 0 / 0.28);
-  --glass-active: oklch(1 0 0 / 0.42);
-  --glass-focus-rim: oklch(1 0 0 / 0.85);
-  /* Dark text on a light pane, so the halo is white — it lifts the glyphs off
-     whatever photo is showing through. */
+  --glass-rim: oklch(1 0 0 / 0.72);
+  --glass-rim-bottom: oklch(0.85 0.01 340 / 0.45);
+  --glass-core: oklch(1 0 0 / 0.72);
+  --glass-tint: oklch(1 0 0 / 0.56);
+  --glass-shadow: oklch(0 0 0 / 0.1);
+  --glass-hover: oklch(1 0 0 / 0.34);
+  --glass-active: oklch(1 0 0 / 0.5);
+  --glass-focus-rim: oklch(1 0 0 / 0.9);
   --glass-text-halo: oklch(1 0 0 / 0.7);
-  /* Springy easing for the pill's own geometry. The final control point sits
-     above 1, so width and scale overshoot the target and settle back — that
-     slight rebound is what reads as liquid rather than a mechanical tween.
-     Only safe on properties where overshoot is meaningful; opacity would
-     clip past 1 and flatten, so that gets the gentle curve instead. */
+
   --ease-liquid: cubic-bezier(0.175, 0.885, 0.32, 1.475);
   --ease-liquid-soft: cubic-bezier(0.32, 0.72, 0.29, 1);
 
@@ -90,14 +65,14 @@
 }
 
 .dark {
-  --glass-rim: oklch(1 0 0 / 0.14);
-  --glass-core: oklch(0.2 0.014 335 / 0.72);
-  --glass-tint: oklch(0.2 0.014 335 / 0.4);
-  --glass-shadow: oklch(0 0 0 / 0.2);
+  --glass-rim: oklch(1 0 0 / 0.18);
+  --glass-rim-bottom: oklch(0 0 0 / 0.35);
+  --glass-core: oklch(0.2 0.014 335 / 0.74);
+  --glass-tint: oklch(0.2 0.014 335 / 0.44);
+  --glass-shadow: oklch(0 0 0 / 0.28);
   --glass-hover: oklch(1 0 0 / 0.1);
   --glass-active: oklch(1 0 0 / 0.16);
-  --glass-focus-rim: oklch(1 0 0 / 0.4);
-  /* Light text on a dark pane, so the halo goes the other way. */
+  --glass-focus-rim: oklch(1 0 0 / 0.42);
   --glass-text-halo: oklch(0 0 0 / 0.6);
 
   --background: oklch(0.16 0.012 335);
@@ -162,45 +137,22 @@
 }
 
 /*
- * Shared surface for the floating toolbar, its dropdowns and the palette.
- *
- * Tried liquid-glass-react for this and removed it: it paints no background of
- * its own (only radius/padding/shadow, with a bare backdrop-filter on an inner
- * span), and it hard-codes glassSize = 270x69 with no ResizeObserver — so a
- * content-sized pill gets five oversized blend layers stamped over the page and
- * the grid reads straight through. It also sniffs navigator.userAgent during
- * render, which is an SSR hazard here.
- *
- * The thing that actually makes glass legible over photography is the tint:
- * blur alone leaves shapes and contrast behind, so titles still read through.
- * The tint is the body the content sits on; the blur only softens what's left.
- */
-/*
- * Liquid glass, ported from lucasromerodb/liquid-glass-effect-macos (MIT):
- * https://github.com/lucasromerodb/liquid-glass-effect-macos
- *
- * The thing that makes it work is that it's a LAYER STACK, not one element.
- * The distortion and blur live on their own absolutely-positioned child, so the
- * SVG filter warps the backdrop without ever touching the content — which is
- * why the tint can stay near-transparent (the pen uses 25%) and the pane still
- * reads as glass. Flattening this onto a single element is what forced the tint
- * up to 80% and made it look like a painted chip.
- *
- *   ::before  — backdrop blur + url(#glass-distortion)   z-index 0
- *   ::after   — flat tint wash                            z-index 1
- *   box-shadow— inset specular rims (the pen's "shine")   z-index 2
- *   children  — content, kept sharp                       z-index 3
+ * Fast pure-CSS liquid glass for the floating toolbar & command palette.
+ * Uses hardware-composited backdrop blur + layered specular inset highlights
+ * instead of SVG feTurbulence/feDisplacementMap so 120fps scrolling never stalls.
  */
 @utility glass {
   &:where([data-slot]) {
     position: relative;
     isolation: isolate;
     overflow: hidden;
-    /* Specular rims + a tight bottom-edge lift — no ambient glow. */
     box-shadow:
-      inset 2px 2px 1px 0 var(--glass-rim),
-      inset -1px -1px 1px 1px var(--glass-rim),
-      0 2px 2px -1px var(--glass-shadow);
+      inset 0 1px 0 0 var(--glass-rim),
+      inset 0 -1px 0 0 var(--glass-rim-bottom),
+      inset 1px 0 0 0 color-mix(in oklch, var(--glass-rim) 55%, transparent),
+      inset -1px 0 0 0 color-mix(in oklch, var(--glass-rim) 55%, transparent),
+      0 4px 16px -4px var(--glass-shadow),
+      0 1px 2px 0 var(--glass-shadow);
   }
 
   &:where([data-slot])::before {
@@ -209,10 +161,8 @@
     z-index: 0;
     inset: 0;
     pointer-events: none;
-    -webkit-backdrop-filter: blur(8px) saturate(160%);
-    backdrop-filter: blur(8px) saturate(160%);
-    filter: url(#glass-distortion);
-    isolation: isolate;
+    -webkit-backdrop-filter: blur(18px) saturate(180%);
+    backdrop-filter: blur(18px) saturate(180%);
   }
 
   &:where([data-slot])::after {
@@ -221,34 +171,20 @@
     z-index: 1;
     inset: 0;
     pointer-events: none;
-    /* Edge-weighted, not a flat wash. A single opacity can't serve both goals:
-       raise it and the bend disappears, lower it and the text does. So the
-       tint is strong through the middle where the labels sit, and masked away
-       toward the rim so the displacement and its colour fringe stay visible. */
-    background: var(--glass-core);
-    -webkit-mask-image: radial-gradient(
-      115% 130% at 50% 50%,
-      #000 0%,
-      #000 52%,
-      transparent 92%
-    );
-    mask-image: radial-gradient(
-      115% 130% at 50% 50%,
-      #000 0%,
-      #000 52%,
-      transparent 92%
+    background: linear-gradient(
+      180deg,
+      color-mix(in oklch, var(--glass-core) 108%, white 8%) 0%,
+      var(--glass-core) 48%,
+      color-mix(in oklch, var(--glass-tint) 92%, transparent) 100%
     );
   }
 
-  /* Content rides above both layers. */
   & > * {
     position: relative;
     z-index: 3;
   }
 }
 
-/* No backdrop-filter means no glass — fall back to a plain solid pane rather
-   than a distorted one. Same when the user has asked for less transparency. */
 @supports not (
   (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
 ) {
@@ -273,18 +209,6 @@
   }
 }
 
-/*
- * Interaction states inside a glass pane.
- *
- * The shadcn defaults fill hover/selection with `bg-accent`, a solid colour.
- * On a translucent pane that reads as a sticker pasted on top — the fill is
- * opaque while everything around it isn't. So states are expressed as light
- * instead: a white wash that makes the surface catch more of it, matching the
- * rim. Focus brightens the rim rather than drawing a 3px ring outside the
- * element, which on a pill would sit off the glass entirely.
- *
- * `:where()` keeps specificity at zero so component-level classes still win.
- */
 .glass:where([data-slot])
   :is(
     [data-slot='select-item'],
@@ -309,7 +233,6 @@
   color: inherit;
 }
 
-/* The committed choice sits brighter than a passing hover. */
 .glass:where([data-slot])
   :is(
     [data-slot='select-item'][data-state='checked'],
@@ -322,9 +245,6 @@
   background-color: var(--glass-active);
 }
 
-/* No ring — light the element's own edge instead. Still keyboard-visible.
-   Tailwind composes rings through --tw-ring-shadow inside box-shadow, so the
-   variables have to be zeroed too or the ring survives the override. */
 .glass:where([data-slot])
   :is(button, [data-slot='select-trigger'], input):focus,
 .glass:where([data-slot])
@@ -343,49 +263,23 @@
   box-shadow: inset 0 0 0 1px var(--glass-focus-rim);
 }
 
-/* The palette's search field is the pane's own surface — it shouldn't gain a
-   box of its own on focus, the caret is enough. */
 .glass:where([data-slot]) input:focus,
 .glass:where([data-slot]) input:focus-visible {
   background-color: transparent;
   box-shadow: none;
 }
 
-/*
- * Legibility on glass.
- *
- * Tried `mix-blend-mode: difference` here and it fails in the middle of the
- * range: white minus a mid-grey backdrop is mid-grey, so labels disappear
- * exactly where product photography spends most of its time. Blend modes only
- * self-correct at the extremes.
- *
- * A tight contrast shadow works at every backdrop tone instead — it's the same
- * trick as a text halo, sized small enough to read as weight rather than glow.
- */
 .glass:where([data-slot]) {
   text-shadow: 0 1px 2px var(--glass-text-halo);
 }
 
-/* Displacement reaches a fixed pixel distance, so on a tall panel the same
-   scale that flatters the pill hauls content from outside the pane into the
-   middle of it — a dark photo behind the dropdown gets smeared across the list.
-   The big surfaces opt into the short-reach variant with this class. */
 @utility glass-soft {
   &::before {
-    filter: url(#glass-distortion-soft);
+    -webkit-backdrop-filter: blur(22px) saturate(160%);
+    backdrop-filter: blur(22px) saturate(160%);
   }
 }
 
-/*
- * Liquid motion for the pill's own geometry.
- *
- * The bar remeasures whenever the sort label or brand count changes, and a
- * linear tween on that reads mechanical. Width springs slightly past its target
- * and settles, which is what makes it feel like it's flowing to the new size.
- *
- * Opacity is deliberately excluded from the springy curve — overshoot past 1
- * clips, so it just flickers. It gets a plain ease instead.
- */
 @utility glass-springy {
   transition-property: width, scale, opacity;
   transition-duration: 520ms, 340ms, 200ms;
@@ -393,17 +287,16 @@
     var(--ease-liquid), var(--ease-liquid), var(--ease-liquid-soft);
 }
 
-/*
- * Loading states, ported from Generative Loaders (MIT):
- * https://github.com/kasturikhanke/generative-loaders
- *
- * Taken as CSS rather than as the package: its text loaders are built on
- * framer-motion, which nothing here needs, and these two variants are plain
- * keyframes upstream. Both animate only opacity and transform, so they stay on
- * the compositor next to a grid of product photography.
- */
+/* Hide scrollbars cleanly for horizontal scroll-snap photo tracks. */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 
-/* `signal` — the inline activity bars. */
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 @keyframes loader-signal {
   0%,
   100% {
@@ -422,18 +315,8 @@
   animation-delay: calc(var(--cell) * -90ms);
 }
 
-/*
- * `coalesce` — particles drawing in to a forming core.
- *
- * Upstream animates left/top; here each particle sits at the centre and is
- * moved by a transform in container units, so a screenful of these stays off
- * the main thread. --phase offsets a whole frame so a grid of them isn't one
- * synchronised strobe.
- */
 .loader-coalesce {
   container-type: size;
-  /* Skeleton chips use --accent; nudge the particles just enough to read on
-     the photo without leaving the same pink family. */
   color: color-mix(in oklch, var(--accent) 94%, var(--accent-foreground) 6%);
 }
 
@@ -522,20 +405,6 @@
   animation-delay: calc(0ms - var(--phase, 0ms));
 }
 
-/*
- * The card as a window.
- *
- * The photo is bigger than its frame and drifts against the page as the card
- * crosses the viewport, so scrolling reveals a different slice of it instead
- * of sliding a flat picture around. Same drift as the Hermes landing page,
- * which writes --py-img per frame from a Lenis scroll callback; a grid that
- * keeps growing can't afford per-card JS, so this rides a view() timeline and
- * stays on the compositor.
- *
- * The scale has to outrun the travel or the frame shows through at the ends:
- * 1.14 leaves 7% of slack on each edge for a ±6% drift. The landing page runs
- * ±10% at 1.22, which crops too much off a product shot.
- */
 @keyframes card-window {
   from {
     transform: translate3d(0, 6%, 0) scale(1.14);
@@ -548,9 +417,6 @@
 
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
-    /* An anonymous view() would resolve against the photo's nearest scroll
-       container, and the carousel clips — so every card would sit frozen at
-       half progress. The card names a timeline off its own box instead. */
     .card-window-scope {
       view-timeline-name: --card-window;
     }
@@ -574,25 +440,28 @@
   }
 }
 
-/* Defer layout/paint for strictly below-the-fold cards in long infinite grids
-   while preserving estimated height to avoid scrollbar jumping. */
-.card-deferred {
-  content-visibility: auto;
-  contain-intrinsic-size: auto none auto 420px;
-}
-
 @layer base {
   * {
     border-color: var(--border);
     outline-color: color-mix(in oklch, var(--ring) 50%, transparent);
   }
 
+  a[href],
+  button:not(:disabled),
+  select:not(:disabled),
+  summary,
+  label[for] {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  select:disabled {
+    cursor: not-allowed;
+  }
+
   html {
     scroll-behavior: smooth;
-    /* Reserve the scrollbar's space so content doesn't shift when the page
-       grows past the viewport (empty state -> full grid, dialog open, etc.). */
     scrollbar-gutter: stable;
-    /* Stop the page scroll from chaining into browser pull-to-refresh / bounce. */
     overscroll-behavior-y: none;
   }
 

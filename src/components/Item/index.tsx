@@ -1,152 +1,109 @@
 'use client'
 
-import { ExternalLink } from 'lucide-react'
-import Image from 'next/image'
-import { memo, useCallback, useEffect, useState } from 'react'
-import type { Product, SizePill } from '~/../types'
+import { useQuery } from '@tanstack/react-query'
+import { useAtomValue, useSetAtom } from 'jotai'
 import {
-  arrivedAt,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  ExternalLink,
+  Plus
+} from 'lucide-react'
+import Image from 'next/image'
+import { memo, useCallback, useMemo, useRef, useState } from 'react'
+import { toast } from 'sonner'
+import {
+  addToCartAtom,
+  cartOpenAtom,
+  cartQtyByKeyAtom,
+  formatMoney,
   isShopifyCdnUrl,
+  makeCartKey,
   relTime,
-  revisedAt,
-  wasRevised,
-  type SortField
+  type CompactProduct,
+  type CompactVariant,
+  type SortField,
+  type StoreKind
 } from '~/lib'
-import { useBrandName } from '~/lib/use-brand'
 import { cn } from '~/lib/utils'
+import type { InspectResult } from '~/pages/api/inspect'
 import { Badge } from '../ui/badge'
 import { Card, CardContent } from '../ui/card'
-import {
-  Carousel,
-  CarouselContent,
-  CarouselItem,
-  CarouselNext,
-  CarouselPrevious,
-  type CarouselApi
-} from '../ui/carousel'
+import { Loader } from '../ui/loader'
+import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover'
 
-type ItemProps = Partial<Product> & {
+export interface ItemProps {
+  product: CompactProduct
+  storeName: string
+  storeKind: StoreKind
+  storeOrigin: string
   sortField?: SortField
   priority?: boolean
-  defer?: boolean
 }
 
-/** Only Shopify CDN URLs accept `?width=...`; leave other store image URLs intact. */
 const imageSrc = (src: string, width: number) =>
   isShopifyCdnUrl(src)
     ? `${src}${src.includes('?') ? '&' : '?'}width=${width}`
     : src
 
-const PHOTO_SIZES = '(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw'
+const PHOTO_SIZES =
+  '(max-width: 640px) calc(100vw - 32px), (max-width: 1024px) calc(50vw - 36px), 316px'
 
 const shopifySrcSet = (src: string) =>
   isShopifyCdnUrl(src)
-    ? [400, 640, 960].map(w => `${imageSrc(src, w)} ${w}w`).join(', ')
+    ? [320, 480, 640, 800].map(w => `${imageSrc(src, w)} ${w}w`).join(', ')
     : undefined
 
-/** Frosted chip shared by everything that floats on the photo. Avoids
- *  per-chip backdrop-filter blur over scroll-animated photos (which stacked
- *  ~700 live GPU blur passes across the grid). */
 const CHIP = 'bg-background/85 shadow-2xs'
 
-/** Shared chrome for a size pill; state classes are layered per pill. */
 const PILL = cn(
   'inline-flex h-6 min-w-6 items-center justify-center rounded-full border border-border/60 px-2 text-xs font-medium transition-colors',
   CHIP
 )
 
-/**
- * One pill per size, in catalog order.
- *
- * Shopify carries option values on variant option1/2/3, positionally matching
- * the product's `options`, so the size lives in whichever slot the size option
- * occupies. Where two variants share a label the available one wins the pill,
- * but the first cart URL is kept so a sold-out size still links somewhere.
- */
-const sizesOf = (
-  options: Product['options'],
-  variants: Product['variants']
-): SizePill[] => {
-  const idx = (options ?? []).findIndex(
-    o => `${o?.name ?? ''}`.toLowerCase() === 'size'
-  )
-
-  if (idx < 0) {
-    return []
-  }
-
-  const byLabel = new Map<string, SizePill>()
-
-  for (const v of variants ?? []) {
-    const label = [v.option1, v.option2, v.option3][idx]?.trim()
-    const hit = label && byLabel.get(label)
-
-    if (label && (!hit || (v.available && !hit.available))) {
-      byLabel.set(label, {
-        label,
-        cartUrl: v.cartUrl ?? undefined,
-        available: !!v.available
-      })
-    }
-  }
-
-  return [...byLabel.values()]
-}
-
 function PhotoFrame({
-  img,
+  src,
   title,
   isLcpCandidate,
-  isHiddenSlide
+  isSecondary
 }: {
-  img: Product['images'][number]
+  src: string
   title: string
   isLcpCandidate: boolean
-  isHiddenSlide: boolean
+  isSecondary: boolean
 }) {
-  const isShopify = isShopifyCdnUrl(img.src)
+  const isShopify = isShopifyCdnUrl(src)
 
   return (
     <div className="relative aspect-3/4 w-full overflow-hidden">
       <div className="card-window absolute inset-0">
         {isShopify ? (
-          <>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              aria-hidden
-              alt=""
-              className="absolute inset-0 size-full scale-110 object-cover opacity-[0.07] saturate-75"
-              decoding="async"
-              fetchPriority="low"
-              loading="lazy"
-              src={imageSrc(img.src, 64)}
-            />
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              alt={title}
-              className="absolute inset-0 size-full object-contain object-center"
-              decoding={isLcpCandidate ? 'sync' : 'async'}
-              fetchPriority={
-                isLcpCandidate ? 'high' : isHiddenSlide ? 'low' : undefined
-              }
-              loading={isLcpCandidate || isHiddenSlide ? 'eager' : 'lazy'}
-              sizes={PHOTO_SIZES}
-              src={imageSrc(img.src, 960)}
-              srcSet={shopifySrcSet(img.src)}
-            />
-          </>
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            alt={title}
+            className="absolute inset-0 size-full object-contain object-center"
+            decoding="async"
+            fetchPriority={
+              isLcpCandidate ? 'high' : isSecondary ? 'low' : undefined
+            }
+            loading={isLcpCandidate ? 'eager' : 'lazy'}
+            sizes={PHOTO_SIZES}
+            src={imageSrc(src, 800)}
+            srcSet={shopifySrcSet(src)}
+          />
         ) : (
           <Image
             alt={title}
             className="object-contain object-center"
+            decoding="async"
             fetchPriority={
-              isLcpCandidate ? 'high' : isHiddenSlide ? 'low' : undefined
+              isLcpCandidate ? 'high' : isSecondary ? 'low' : undefined
             }
             fill
-            loading={isLcpCandidate || isHiddenSlide ? 'eager' : 'lazy'}
+            loading={isLcpCandidate ? 'eager' : 'lazy'}
             quality={75}
             sizes={PHOTO_SIZES}
-            src={img.src}
+            src={src}
           />
         )}
       </div>
@@ -154,166 +111,582 @@ function PhotoFrame({
   )
 }
 
-const CAROUSEL_OPTS = { loop: true, watchDrag: true } as const
-
-/** Keep slide geometry, skip Embla on single-photo cards, and warm nearby slides on intent. */
+/**
+ * Native CSS Scroll Snap photo gallery mounted lazily only when the user
+ * hovers, focuses, or touches a multi-photo card (zero Embla JS overhead).
+ */
 function ProductPhotos({
   images,
   title,
   priority = false
-}: Pick<Product, 'images' | 'title'> & { priority?: boolean }) {
-  const [api, setApi] = useState<CarouselApi>()
-  const [loaded, setLoaded] = useState(() => new Set([0]))
+}: {
+  images: string[]
+  title: string
+  priority?: boolean
+}) {
+  const [engaged, setEngaged] = useState(false)
+  const [activeIdx, setActiveIdx] = useState(0)
+  const trackRef = useRef<HTMLDivElement>(null)
+  const rafRef = useRef<number>(0)
   const multi = images.length > 1
 
-  const warmPhotos = useCallback(() => {
-    if (!images.length) {
-      return
+  const engage = useCallback(() => {
+    if (multi && !engaged) {
+      setEngaged(true)
     }
+  }, [multi, engaged])
 
-    const at = api?.selectedScrollSnap() ?? 0
-    const nearby = [
-      at,
-      (at + 1) % images.length,
-      (at + images.length - 1) % images.length
-    ]
+  const scrollToSlide = useCallback(
+    (nextIdx: number) => {
+      const track = trackRef.current
+      if (!track) return
+      const wrapped = (nextIdx + images.length) % images.length
+      setActiveIdx(wrapped)
+      const reduceMotion = window.matchMedia(
+        '(prefers-reduced-motion: reduce)'
+      ).matches
+      track.scrollTo({
+        left: wrapped * track.clientWidth,
+        behavior: reduceMotion ? 'auto' : 'smooth'
+      })
+    },
+    [images.length]
+  )
 
-    setLoaded(current =>
-      nearby.every(i => current.has(i))
-        ? current
-        : new Set([...current, ...nearby])
-    )
-  }, [api, images.length])
-
-  useEffect(() => {
-    if (!api) {
-      return
-    }
-
-    api.on('select', warmPhotos)
-
-    return () => {
-      api.off('select', warmPhotos)
-    }
-  }, [api, warmPhotos])
+  const onScroll = useCallback(() => {
+    if (rafRef.current) return
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = 0
+      const track = trackRef.current
+      if (!track || !track.clientWidth) return
+      const idx = Math.round(track.scrollLeft / track.clientWidth)
+      setActiveIdx(Math.max(0, Math.min(images.length - 1, idx)))
+    })
+  }, [images.length])
 
   if (!images.length) {
     return <div className="bg-muted/60 size-full" />
   }
 
-  if (!multi) {
+  if (!multi || !engaged) {
     return (
-      <PhotoFrame
-        img={images[0]}
-        isHiddenSlide={false}
-        isLcpCandidate={priority}
-        title={title ?? ''}
-      />
+      <div
+        className="size-full"
+        onFocusCapture={engage}
+        onPointerEnter={engage}
+        onTouchStart={engage}>
+        <PhotoFrame
+          isLcpCandidate={priority}
+          isSecondary={false}
+          src={images[0]}
+          title={title}
+        />
+      </div>
     )
   }
 
   return (
-    <Carousel
-      className="size-full"
-      onFocusCapture={warmPhotos}
-      onPointerEnter={e => {
-        if (e.pointerType === 'mouse') {
-          warmPhotos()
-        }
-      }}
-      opts={CAROUSEL_OPTS}
-      setApi={setApi}>
-      <CarouselContent className="ml-0 h-full">
-        {images.map((img, index) => (
-          <CarouselItem className="pl-0" key={img.src}>
-            {loaded.has(index) ? (
-              <PhotoFrame
-                img={img}
-                isHiddenSlide={index > 0}
-                isLcpCandidate={priority && index === 0}
-                title={title ?? ''}
-              />
-            ) : (
-              <div className="relative aspect-3/4 w-full overflow-hidden" />
-            )}
-          </CarouselItem>
+    <div
+      aria-label={`${title} photos`}
+      aria-roledescription="carousel"
+      className="relative size-full">
+      <div
+        className="no-scrollbar flex size-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain"
+        onScroll={onScroll}
+        ref={trackRef}
+        style={{ touchAction: 'manipulation' }}>
+        {images.map((src, index) => (
+          <div
+            aria-label={`${index + 1} of ${images.length}`}
+            aria-roledescription="slide"
+            className="w-full shrink-0 snap-center"
+            key={src}
+            role="group">
+            <PhotoFrame
+              isLcpCandidate={priority && index === 0}
+              isSecondary={index > 0}
+              src={src}
+              title={title}
+            />
+          </div>
         ))}
-      </CarouselContent>
-
-      <div className="opacity-0 transition-opacity group-hover:opacity-100">
-        <CarouselPrevious className={CHIP} />
-        <CarouselNext className={CHIP} />
       </div>
-    </Carousel>
+
+      <div className="pointer-events-none absolute inset-x-2 top-1/2 z-20 flex -translate-y-1/2 items-center justify-between opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
+        <button
+          aria-label="Previous photo"
+          className={cn(
+            'pointer-events-auto grid size-7 place-items-center rounded-full border border-border/60 transition-colors hover:border-primary/60',
+            CHIP
+          )}
+          onClick={() => scrollToSlide(activeIdx - 1)}
+          type="button">
+          <ChevronLeft className="size-4" />
+        </button>
+
+        <button
+          aria-label="Next photo"
+          className={cn(
+            'pointer-events-auto grid size-7 place-items-center rounded-full border border-border/60 transition-colors hover:border-primary/60',
+            CHIP
+          )}
+          onClick={() => scrollToSlide(activeIdx + 1)}
+          type="button">
+          <ChevronRight className="size-4" />
+        </button>
+      </div>
+
+      <span
+        aria-live="polite"
+        className={cn(
+          'pointer-events-none absolute top-11 right-3 z-20 rounded-full px-1.5 py-0.5 text-[10px] font-medium tabular-nums opacity-0 transition-opacity group-hover:opacity-100',
+          CHIP
+        )}>
+        {activeIdx + 1}/{images.length}
+      </span>
+    </div>
+  )
+}
+
+/**
+ * Anchored quick-add popover for stores without catalog-level sizes
+ * (O-Mighty, Universal) — fetches real live sizes via `/api/inspect` on demand.
+ */
+function InspectQuickAdd({
+  product,
+  storeName,
+  storeKind,
+  storeOrigin
+}: {
+  product: CompactProduct
+  storeName: string
+  storeKind: StoreKind
+  storeOrigin: string
+}) {
+  const [open, setOpen] = useState(false)
+  const addToCart = useSetAtom(addToCartAtom)
+  const setCartOpen = useSetAtom(cartOpenAtom)
+
+  const { data, isPending, isError } = useQuery<InspectResult>({
+    queryKey: ['inspect', product.url],
+    enabled: open,
+    staleTime: 5 * 60_000,
+    retry: 1,
+    queryFn: async () => {
+      const res = await fetch(
+        `/api/inspect?u=${encodeURIComponent(product.url)}`
+      )
+      const json = await res.json()
+      if (!res.ok) {
+        throw new Error(json?.error ?? 'Could not load sizes')
+      }
+      return json as InspectResult
+    }
+  })
+
+  const pickSize = (v: InspectResult['variants'][number]) => {
+    const variants = (data?.variants ?? []).map(item => ({
+      id: String(item.id),
+      label: item.title,
+      priceCents: item.price > 0 ? item.price : product.priceCents,
+      available: item.available,
+      cartUrl: item.cartUrl || product.url
+    }))
+
+    addToCart({
+      storeId: product.storeId,
+      storeName,
+      storeKind,
+      storeOrigin,
+      productId: product.id,
+      handle: product.handle,
+      title: product.title,
+      url: product.url,
+      image: product.images[0] ?? '',
+      variantId: String(v.id),
+      sizeLabel: v.title,
+      priceCents: v.price > 0 ? v.price : product.priceCents,
+      currency: product.currency,
+      cartUrl: v.cartUrl || product.url,
+      availableVariants: variants
+    })
+
+    setOpen(false)
+    toast.success(`Added ${v.title} to bag`, {
+      description: product.title,
+      action: {
+        label: 'View bag',
+        onClick: () => setCartOpen(true)
+      }
+    })
+  }
+
+  const addDefault = () => {
+    const v = product.variants[0]
+    addToCart({
+      storeId: product.storeId,
+      storeName,
+      storeKind,
+      storeOrigin,
+      productId: product.id,
+      handle: product.handle,
+      title: product.title,
+      url: product.url,
+      image: product.images[0] ?? '',
+      variantId: v?.id ?? `${product.id}-default`,
+      sizeLabel: 'Default',
+      priceCents: product.priceCents,
+      currency: product.currency,
+      cartUrl: v?.cartUrl ?? product.url
+    })
+    setOpen(false)
+    toast.success('Added to bag', {
+      description: product.title,
+      action: {
+        label: 'View bag',
+        onClick: () => setCartOpen(true)
+      }
+    })
+  }
+
+  if (!product.available) {
+    return (
+      <span className={cn(PILL, 'text-muted-foreground line-through opacity-60')}>
+        Sold out
+      </span>
+    )
+  }
+
+  return (
+    <Popover onOpenChange={setOpen} open={open}>
+      <PopoverTrigger asChild>
+        <button
+          className={cn(
+            PILL,
+            'hover:border-primary hover:text-primary pointer-events-auto gap-1'
+          )}
+          title="Pick size & add to bag"
+          type="button">
+          <Plus className="size-3" />
+          <span>Add</span>
+        </button>
+      </PopoverTrigger>
+
+      <PopoverContent
+        align="start"
+        className="w-56 p-2.5"
+        side="top"
+        sideOffset={6}>
+        <p className="text-muted-foreground mb-2 text-xs font-medium">
+          Select size
+        </p>
+
+        {isPending ? (
+          <div className="text-muted-foreground flex items-center gap-2 py-2 text-xs">
+            <Loader />
+            <span>Checking live sizes…</span>
+          </div>
+        ) : isError || !data?.variants?.length ? (
+          <div className="flex flex-col gap-2">
+            <p className="text-muted-foreground text-xs">
+              Live sizes unavailable for this item.
+            </p>
+            <button
+              className="bg-primary text-primary-foreground hover:bg-primary/90 h-7 rounded-md px-2.5 text-xs font-medium"
+              onClick={addDefault}
+              type="button">
+              Add to bag anyway
+            </button>
+          </div>
+        ) : (
+          <div className="flex flex-wrap gap-1.5">
+            {data.variants.map(v => (
+              <button
+                className={cn(
+                  'h-7 min-w-8 rounded-md border px-2 text-xs font-medium transition-colors',
+                  v.available
+                    ? 'border-border hover:border-primary hover:bg-primary/10 hover:text-primary'
+                    : 'text-muted-foreground border-border/50 line-through opacity-50'
+                )}
+                disabled={!v.available}
+                key={v.id}
+                onClick={() => pickSize(v)}
+                type="button">
+                {v.title}
+              </button>
+            ))}
+          </div>
+        )}
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+const resolveVariantCartUrl = (
+  v: CompactVariant,
+  product: CompactProduct,
+  storeKind: StoreKind,
+  storeOrigin: string
+): string => {
+  if (v.cartUrl) return v.cartUrl
+  if (storeKind === 'shopify' && /^\d+$/.test(v.id)) {
+    return `${storeOrigin}/cart/${v.id}:1`
+  }
+  return product.url
+}
+
+/**
+ * Local quick-add for catalog-backed stores (Shopify, WooCommerce, Squarespace,
+ * Big Cartel) whose items have no size axis (e.g. bags, jewelry, one-option goods).
+ * Adds directly without making any `/api/inspect` request.
+ */
+function DirectCatalogQuickAdd({
+  product,
+  storeName,
+  storeKind,
+  storeOrigin
+}: {
+  product: CompactProduct
+  storeName: string
+  storeKind: StoreKind
+  storeOrigin: string
+}) {
+  const [open, setOpen] = useState(false)
+  const addToCart = useSetAtom(addToCartAtom)
+  const setCartOpen = useSetAtom(cartOpenAtom)
+  const cartQtyByKey = useAtomValue(cartQtyByKeyAtom)
+
+  if (!product.available) {
+    return (
+      <span className={cn(PILL, 'text-muted-foreground line-through opacity-60')}>
+        Sold out
+      </span>
+    )
+  }
+
+  const allVariantOptions = product.variants.map(v => ({
+    id: v.id,
+    label: v.label,
+    priceCents: v.priceCents || product.priceCents,
+    available: v.available,
+    cartUrl: resolveVariantCartUrl(v, product, storeKind, storeOrigin)
+  }))
+
+  const addVariant = (v: CompactVariant) => {
+    addToCart({
+      storeId: product.storeId,
+      storeName,
+      storeKind,
+      storeOrigin,
+      productId: product.id,
+      handle: product.handle,
+      title: product.title,
+      url: product.url,
+      image: product.images[0] ?? '',
+      variantId: v.id,
+      sizeLabel: v.label,
+      priceCents: v.priceCents || product.priceCents,
+      currency: product.currency,
+      cartUrl: resolveVariantCartUrl(v, product, storeKind, storeOrigin),
+      availableVariants: allVariantOptions
+    })
+    setOpen(false)
+    toast.success(
+      v.label && v.label !== 'Default'
+        ? `Added ${v.label} to bag`
+        : 'Added to bag',
+      {
+        description: product.title,
+        action: {
+          label: 'View bag',
+          onClick: () => setCartOpen(true)
+        }
+      }
+    )
+  }
+
+  const namedVariants = product.variants.filter(
+    v => v.label && v.label !== 'Default'
+  )
+
+  if (namedVariants.length <= 1) {
+    const primary =
+      product.variants.find(v => v.available) ?? product.variants[0]
+    if (!primary) return null
+    const qty =
+      cartQtyByKey.get(makeCartKey(product.storeId, product.id, primary.id)) ??
+      0
+    const inBag = qty > 0
+
+    return (
+      <button
+        className={cn(
+          PILL,
+          inBag
+            ? 'border-primary bg-primary/15 text-primary pointer-events-auto gap-1'
+            : 'hover:border-primary hover:text-primary pointer-events-auto gap-1'
+        )}
+        onClick={() => addVariant(primary)}
+        title="Add to bag"
+        type="button">
+        {inBag ? <Check className="size-3" /> : <Plus className="size-3" />}
+        <span>{inBag ? (qty > 1 ? `In bag ×${qty}` : 'In bag') : 'Add'}</span>
+      </button>
+    )
+  }
+
+  return (
+    <Popover onOpenChange={setOpen} open={open}>
+      <PopoverTrigger asChild>
+        <button
+          className={cn(
+            PILL,
+            'hover:border-primary hover:text-primary pointer-events-auto gap-1'
+          )}
+          title="Pick option & add to bag"
+          type="button">
+          <Plus className="size-3" />
+          <span>Add</span>
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        className="w-56 p-2.5"
+        side="top"
+        sideOffset={6}>
+        <p className="text-muted-foreground mb-2 text-xs font-medium">
+          Select option
+        </p>
+        <div className="flex flex-wrap gap-1.5">
+          {namedVariants.map(v => (
+            <button
+              className={cn(
+                'h-7 min-w-8 rounded-md border px-2 text-xs font-medium transition-colors',
+                v.available
+                  ? 'border-border hover:border-primary hover:bg-primary/10 hover:text-primary'
+                  : 'text-muted-foreground border-border/50 line-through opacity-50'
+              )}
+              disabled={!v.available}
+              key={v.id}
+              onClick={() => addVariant(v)}
+              type="button">
+              {v.label}
+            </button>
+          ))}
+        </div>
+      </PopoverContent>
+    </Popover>
   )
 }
 
 function Item({
-  title,
-  url,
-  vendor,
-  price: listPrice,
-  images = [],
-  options = [],
-  variants = [],
-  sizes: serverSizes,
-  created_at,
-  published_at,
-  updated_at,
+  product,
+  storeName,
+  storeKind,
+  storeOrigin,
   sortField = 'arrived',
-  priority = false,
-  defer = false
+  priority = false
 }: ItemProps) {
-  const price = Number(listPrice)
-  const { name: vendorName, resolving: resolvingVendor } = useBrandName(
-    vendor ?? ''
+  const addToCart = useSetAtom(addToCartAtom)
+  const setCartOpen = useSetAtom(cartOpenAtom)
+  const cartQtyByKey = useAtomValue(cartQtyByKeyAtom)
+
+  const revised =
+    sortField === 'revised' && product.revisedSec > product.arrivedSec
+  const atSec = revised ? product.revisedSec : product.arrivedSec
+
+  // Deduplicate display size pills (available wins if multi-color shares a size label).
+  const sizePills = useMemo(() => {
+    if (!product.sizesKnown) return [] as CompactVariant[]
+    const byLabel = new Map<string, CompactVariant>()
+    for (const v of product.variants) {
+      const label = v.label.trim()
+      if (!label || label === 'Default') continue
+      const existing = byLabel.get(label)
+      if (!existing || (v.available && !existing.available)) {
+        byLabel.set(label, v)
+      }
+    }
+    return [...byLabel.values()]
+  }, [product.sizesKnown, product.variants])
+
+  const allVariantOptions = useMemo(
+    () =>
+      sizePills.map(v => ({
+        id: v.id,
+        label: v.label,
+        priceCents: v.priceCents || product.priceCents,
+        available: v.available,
+        cartUrl: resolveVariantCartUrl(v, product, storeKind, storeOrigin)
+      })),
+    [sizePills, product, storeKind, storeOrigin]
   )
 
-  // Show the moment the current sort actually ordered by, so the stamp always
-  // explains the position. Price sorts have no moment of their own, so they
-  // fall back to arrival.
-  const stamps = { created_at, published_at, updated_at }
-  const revised = sortField === 'revised' && wasRevised(stamps)
-  const at = revised ? revisedAt(stamps) : arrivedAt(stamps)
+  const handleSizeClick = (
+    e: React.MouseEvent<HTMLButtonElement>,
+    v: CompactVariant
+  ) => {
+    if (!v.available) return
 
-  const sizes = serverSizes ?? sizesOf(options, variants)
+    const cartUrl = resolveVariantCartUrl(v, product, storeKind, storeOrigin)
+
+    // Cmd/Ctrl + click opens the external storefront cart link directly.
+    if (e.metaKey || e.ctrlKey) {
+      window.open(cartUrl, '_blank', 'noopener,noreferrer')
+      return
+    }
+
+    addToCart({
+      storeId: product.storeId,
+      storeName,
+      storeKind,
+      storeOrigin,
+      productId: product.id,
+      handle: product.handle,
+      title: product.title,
+      url: product.url,
+      image: product.images[0] ?? '',
+      variantId: v.id,
+      sizeLabel: v.label,
+      priceCents: v.priceCents || product.priceCents,
+      currency: product.currency,
+      cartUrl,
+      availableVariants: allVariantOptions
+    })
+
+    toast.success(`Added ${v.label} to bag`, {
+      description: product.title,
+      action: {
+        label: 'View bag',
+        onClick: () => setCartOpen(true)
+      }
+    })
+  }
 
   return (
-    <Card
-      className={cn(
-        'card-window-scope group gap-0 overflow-hidden py-0 shadow-none',
-        defer && 'card-deferred'
-      )}>
+    <Card className="card-window-scope group gap-0 overflow-hidden py-0 shadow-none">
       <CardContent className="px-0">
-        {/* Card is the photo — meta floats on it, no footer band. */}
         <div className="bg-muted/40 relative aspect-3/4 w-full">
           <ProductPhotos
-            images={images}
+            images={product.images}
             priority={priority}
-            title={title ?? ''}
+            title={product.title}
           />
 
-          {/* pointer-events-none so carousel arrows still work; links opt back in. */}
           <div className="pointer-events-none absolute inset-0 z-10">
-            {vendor && (
-              <p
-                className={cn(
-                  'text-foreground absolute top-3 left-3 max-w-[calc(100%-5.5rem)] rounded-full px-2.5 py-1 text-xs tracking-wide',
-                  resolvingVendor && 'opacity-60',
-                  CHIP
-                )}>
-                {vendorName}
-              </p>
-            )}
+            <p
+              className={cn(
+                'text-foreground absolute top-3 left-3 max-w-[calc(100%-5.5rem)] truncate rounded-full px-2.5 py-1 text-xs tracking-wide',
+                CHIP
+              )}>
+              {storeName}
+            </p>
 
-            {Number.isFinite(price) && (
+            {product.priceCents > 0 && (
               <Badge
                 className="absolute top-3 right-3 shadow-2xs"
                 variant="success">
-                {price.toLocaleString('en-US', {
-                  currency: 'USD',
-                  style: 'currency'
-                })}
+                {formatMoney(product.priceCents, product.currency)}
               </Badge>
             )}
 
@@ -321,52 +694,80 @@ function Item({
               <div className={cn('rounded-lg px-2.5 py-2', CHIP)}>
                 <a
                   className="hover:text-primary pointer-events-auto inline text-sm leading-snug font-medium hover:underline"
-                  href={url}
+                  href={product.url}
                   rel="noopener noreferrer"
                   target="_blank">
-                  {title}
+                  {product.title}
                   <ExternalLink className="ml-1 inline size-3.5 -translate-y-px opacity-50" />
                 </a>
-                {at > 0 && (
-                  <p className="text-muted-foreground mt-0.5 text-xs">
-                    {revised ? 'updated' : 'added'} {relTime(new Date(at))}
+                {atSec > 0 && (
+                  <p
+                    className="text-muted-foreground mt-0.5 text-xs"
+                    suppressHydrationWarning>
+                    {revised ? 'updated' : 'added'}{' '}
+                    {relTime(new Date(atSec * 1000))}
                   </p>
                 )}
               </div>
 
-              {/* Row keeps its height with no sizes so every card gets the
-                  same breathing room under the title. */}
               <div className="flex min-h-6 flex-wrap gap-1.5">
-                {sizes.map(({ label, cartUrl, available }) => {
-                  const href = cartUrl ?? undefined
-                  const buyable = available && href
+                {product.sizesKnown ? (
+                  sizePills.map(v => {
+                    const qty =
+                      cartQtyByKey.get(
+                        makeCartKey(product.storeId, product.id, v.id)
+                      ) ?? 0
+                    const inBag = qty > 0
 
-                  return (
-                    <a
-                      aria-disabled={!buyable}
-                      className={cn(
-                        PILL,
-                        buyable
-                          ? 'hover:border-primary hover:text-primary pointer-events-auto'
-                          : 'text-muted-foreground line-through opacity-60'
-                      )}
-                      href={buyable ? href : undefined}
-                      key={label}
-                      rel="noopener noreferrer"
-                      target="_blank"
-                      // Cart permalink — cross-origin AJAX to a dozen Shopify
-                      // stores isn't possible from here.
-                      title={
-                        buyable
-                          ? /\/cart\/|add-to-cart=/i.test(href)
-                            ? `Add ${label} to cart`
-                            : `View ${label}`
-                          : `${label} — sold out`
-                      }>
-                      {label}
-                    </a>
-                  )
-                })}
+                    return (
+                      <button
+                        aria-label={
+                          v.available
+                            ? `Add size ${v.label} to bag`
+                            : `Size ${v.label} sold out`
+                        }
+                        className={cn(
+                          PILL,
+                          v.available
+                            ? inBag
+                              ? 'border-primary bg-primary/15 text-primary pointer-events-auto gap-0.5'
+                              : 'hover:border-primary hover:text-primary pointer-events-auto'
+                            : 'text-muted-foreground line-through opacity-60'
+                        )}
+                        disabled={!v.available}
+                        key={v.id}
+                        onClick={e => handleSizeClick(e, v)}
+                        title={
+                          v.available
+                            ? `Add ${v.label} to bag (⌘/Ctrl+click to open store)`
+                            : `${v.label} — sold out`
+                        }
+                        type="button">
+                        {inBag && <Check className="size-3" />}
+                        <span>{v.label}</span>
+                        {qty > 1 && (
+                          <span className="text-[10px] opacity-80">
+                            ×{qty}
+                          </span>
+                        )}
+                      </button>
+                    )
+                  })
+                ) : storeKind === 'omighty' || storeKind === 'universal' ? (
+                  <InspectQuickAdd
+                    product={product}
+                    storeKind={storeKind}
+                    storeName={storeName}
+                    storeOrigin={storeOrigin}
+                  />
+                ) : (
+                  <DirectCatalogQuickAdd
+                    product={product}
+                    storeKind={storeKind}
+                    storeName={storeName}
+                    storeOrigin={storeOrigin}
+                  />
+                )}
               </div>
             </div>
           </div>

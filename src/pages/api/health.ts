@@ -3,6 +3,7 @@ import { isValidStoreId, normalizeStoreId } from '~/lib/store-id'
 import { checkStoreHealth } from '~/server/adapters'
 
 const TTL = 5 * 60_000
+const MAX_CACHE = 256
 const cache = new Map<string, { at: number; ok: boolean }>()
 
 const cachedHealth = async (key: string): Promise<boolean> => {
@@ -20,7 +21,11 @@ const cachedHealth = async (key: string): Promise<boolean> => {
 
   const ok = await checkStoreHealth(norm)
 
+  cache.delete(norm)
   cache.set(norm, { at: Date.now(), ok })
+  if (cache.size > MAX_CACHE) {
+    cache.delete(cache.keys().next().value!)
+  }
 
   return ok
 }

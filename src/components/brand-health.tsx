@@ -1,20 +1,17 @@
 'use client'
 
-import { useAtom, useAtomValue, useSetAtom } from 'jotai'
+import { useAtom, useAtomValue } from 'jotai'
 import { useEffect, useRef } from 'react'
-import { brandsReadyAtom, slugsAtom } from '~/lib'
+import { slugsAtom } from '~/lib'
 import { urlSyncReadyAtom } from './url-sync'
 
 /**
- * On load, probe every persisted brand; drop any store that no longer
- * responds. The probe doesn't gate the grid: brands are marked ready
- * immediately so products and facets start fetching on the first paint, and a
- * dead store just contributes an empty catalog until the prune removes it.
+ * Advisory reachability check scheduled via `requestIdleCallback` so it NEVER
+ * gates `activeSlugsAtom`, initial paint, or hydration.
  */
 export function BrandHealthcheck() {
   const urlReady = useAtomValue(urlSyncReadyAtom)
   const [slugs, setSlugs] = useAtom(slugsAtom)
-  const setReady = useSetAtom(brandsReadyAtom)
   const ran = useRef(false)
 
   useEffect(() => {
@@ -22,19 +19,16 @@ export function BrandHealthcheck() {
       return
     }
 
-    setReady(true)
-
     const keys = Object.keys(slugs)
 
     if (!keys.length) {
       ran.current = true
-
       return
     }
 
     let cancelled = false
 
-    ;(async () => {
+    const run = async () => {
       try {
         const res = await fetch(
           `/api/health?slugs=${keys.map(encodeURIComponent).join(',')}`
@@ -43,10 +37,7 @@ export function BrandHealthcheck() {
           results?: Record<string, boolean>
         } | null
 
-        if (cancelled) {
-          return
-        }
-
+        if (cancelled) return
         ran.current = true
 
         const results = json?.results ?? {}
@@ -55,23 +46,40 @@ export function BrandHealthcheck() {
         if (failed.length) {
           setSlugs(prev => {
             const next = { ...prev }
-
             for (const k of failed) {
               delete next[k]
             }
-
             return next
           })
         }
       } catch {
-        // The probe is advisory; a network blip shouldn't touch the brand list.
+        // Advisory probe; ignore transient network failures.
       }
-    })()
+    }
 
+    const win = window as Window & {
+      requestIdleCallback?: (
+        cb: () => void,
+        opts?: { timeout: number }
+      ) => number
+      cancelIdleCallback?: (id: number) => void
+    }
+
+    if (typeof win.requestIdleCallback === 'function') {
+      const idleId = win.requestIdleCallback(() => void run(), {
+        timeout: 4_000
+      })
+      return () => {
+        cancelled = true
+        win.cancelIdleCallback?.(idleId)
+      }
+    }
+
+    const timerId = setTimeout(() => void run(), 1_500)
     return () => {
       cancelled = true
+      clearTimeout(timerId)
     }
-    // Run once after URL hydration; slugs at that moment is the source of truth.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [urlReady])
 

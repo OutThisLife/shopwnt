@@ -1,7 +1,23 @@
 'use client'
 
-import { Check, Copy, ExternalLink, ScanSearch, X } from 'lucide-react'
+import { useSetAtom } from 'jotai'
+import {
+  Check,
+  Copy,
+  ExternalLink,
+  ScanSearch,
+  ShoppingBag,
+  X
+} from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { toast } from 'sonner'
+import {
+  addToCartAtom,
+  cartOpenAtom,
+  normalizeStoreId,
+  storeDisplayLabel,
+  type StoreKind
+} from '~/lib'
 import type { InspectResult, InspectVariant } from '~/pages/api/inspect'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
@@ -11,19 +27,64 @@ import { Loader } from './ui/loader'
 const money = (cents: number) =>
   (cents / 100).toLocaleString('en-US', { currency: 'USD', style: 'currency' })
 
+const inferInspectStoreKind = (result: InspectResult): StoreKind => {
+  if (/o-mighty\.com/i.test(result.origin)) return 'omighty'
+  if (result.variants.some(v => /\/cart\/\d+:\d+/.test(v.cartUrl))) {
+    return 'shopify'
+  }
+  return 'universal'
+}
+
 function VariantRow({
   variant,
-  productUrl
+  result
 }: {
   variant: InspectVariant
-  productUrl: string
+  result: InspectResult
 }) {
   const [copied, setCopied] = useState(false)
+  const addToCart = useSetAtom(addToCartAtom)
+  const setCartOpen = useSetAtom(cartOpenAtom)
 
   const copy = async () => {
     await navigator.clipboard.writeText(variant.cartUrl)
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
+  }
+
+  const add = () => {
+    const storeId = normalizeStoreId(result.origin) || result.origin
+    const storeKind = inferInspectStoreKind(result)
+    addToCart({
+      storeId,
+      storeName: storeDisplayLabel(storeId),
+      storeKind,
+      storeOrigin: result.origin,
+      productId: result.handle,
+      handle: result.handle,
+      title: result.title,
+      url: result.productUrl,
+      image: '',
+      variantId: String(variant.id),
+      sizeLabel: variant.title,
+      priceCents: variant.price,
+      currency: 'USD',
+      cartUrl: variant.cartUrl,
+      availableVariants: result.variants.map(v => ({
+        id: String(v.id),
+        label: v.title,
+        priceCents: v.price,
+        available: v.available,
+        cartUrl: v.cartUrl
+      }))
+    })
+    toast.success(`Added ${variant.title} to bag`, {
+      description: result.title,
+      action: {
+        label: 'View bag',
+        onClick: () => setCartOpen(true)
+      }
+    })
   }
 
   const status = variant.hidden
@@ -51,16 +112,29 @@ function VariantRow({
 
       {variant.available && (
         <div className="mt-2 flex items-center gap-1.5">
-          <Button asChild className="h-7 flex-1 text-xs" size="sm">
+          <Button
+            className="h-7 flex-1 text-xs"
+            onClick={add}
+            size="sm"
+            type="button">
+            <ShoppingBag className="size-3" />
+            Add to bag
+          </Button>
+
+          <Button
+            asChild
+            className="h-7 px-2 text-xs"
+            size="sm"
+            variant="outline">
             <a href={variant.cartUrl} rel="noopener noreferrer" target="_blank">
-              {variant.cartUrl === productUrl ? 'Open product' : 'Add to cart'}
+              {variant.cartUrl === result.productUrl ? 'Open' : 'Buy'}
               <ExternalLink className="size-3" />
             </a>
           </Button>
 
           <Button
             aria-label={
-              variant.cartUrl === productUrl
+              variant.cartUrl === result.productUrl
                 ? 'Copy product link'
                 : 'Copy cart link'
             }
@@ -99,7 +173,6 @@ export function Inspector() {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
 
     window.addEventListener('keydown', onKey)
-
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
@@ -173,7 +246,8 @@ export function Inspector() {
             {!error && !result && !loading && (
               <p className="text-muted-foreground text-xs leading-relaxed">
                 Paste any product URL (Shopify, O-Mighty, or any store with
-                size/variant markup) to see available options and direct links.
+                size/variant markup) to see available options and add them
+                straight to your bag.
               </p>
             )}
 
@@ -190,11 +264,7 @@ export function Inspector() {
 
                 <ul className="flex flex-col gap-2">
                   {result.variants.map(v => (
-                    <VariantRow
-                      key={v.id}
-                      productUrl={result.productUrl}
-                      variant={v}
-                    />
+                    <VariantRow key={v.id} result={result} variant={v} />
                   ))}
                 </ul>
               </>

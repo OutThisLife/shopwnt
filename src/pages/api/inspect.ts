@@ -29,7 +29,27 @@ export interface InspectResult {
 
 // Each lookup costs the store up to two requests, and they rate-limit aggressively.
 const TTL = 60_000
+const MAX_CACHE = 256
 const cache = new Map<string, { at: number; data: InspectResult }>()
+
+const setCache = (key: string, data: InspectResult) => {
+  cache.delete(key)
+  cache.set(key, { at: Date.now(), data })
+  if (cache.size > MAX_CACHE) {
+    cache.delete(cache.keys().next().value!)
+  }
+}
+
+const normalizeInspectCacheKey = (parsed: URL): string => {
+  // Strip tracking/variant query params for Shopify & O-Mighty product URLs.
+  if (
+    isOmightyStore(parsed.hostname) ||
+    /^\/products\/[^/?#]+/i.test(parsed.pathname)
+  ) {
+    return `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`
+  }
+  return parsed.toString()
+}
 
 const parseShopifyTarget = (raw: string) => {
   const s = raw.trim().replace(/^(https?:\/\/|\/\/)/, '')
@@ -186,10 +206,20 @@ const handler = async (
   }
 
   const canonical = parsed.toString()
-  const hit = cache.get(canonical)
+  const cacheKey = normalizeInspectCacheKey(parsed)
+  const hit = cache.get(cacheKey)
+
+  const sendOk = (data: InspectResult) => {
+    res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=120')
+    res.setHeader(
+      'Vercel-CDN-Cache-Control',
+      'public, s-maxage=60, stale-while-revalidate=300'
+    )
+    return res.status(200).json(data)
+  }
 
   if (hit && Date.now() - hit.at < TTL) {
-    return res.status(200).json(hit.data)
+    return sendOk(hit.data)
   }
 
   // 1. O-Mighty product pages (e.g. o-mighty.com/products/NEW_PRODUCT/all/19854).
@@ -198,9 +228,9 @@ const handler = async (
       const omighty = await inspectOmightyProduct(canonical)
 
       if (omighty) {
-        cache.set(canonical, { at: Date.now(), data: omighty })
+        setCache(cacheKey, omighty)
 
-        return res.status(200).json(omighty)
+        return sendOk(omighty)
       }
     } catch {
       return res
@@ -219,9 +249,9 @@ const handler = async (
   }
 
   if (shopify?.data) {
-    cache.set(canonical, { at: Date.now(), data: shopify.data })
+    setCache(cacheKey, shopify.data)
 
-    return res.status(200).json(shopify.data)
+    return sendOk(shopify.data)
   }
 
   // 3. Universal product page fallback (JSON-LD offers or size <select>).
@@ -229,9 +259,9 @@ const handler = async (
     const universal = await inspectUniversalProduct(canonical)
 
     if (universal) {
-      cache.set(canonical, { at: Date.now(), data: universal })
+      setCache(cacheKey, universal)
 
-      return res.status(200).json(universal)
+      return sendOk(universal)
     }
   } catch {
     // Fall through to 502 below.

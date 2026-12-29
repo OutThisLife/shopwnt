@@ -1,17 +1,16 @@
 'use client'
 
-import { useQueryClient } from '@tanstack/react-query'
-import { useAtom } from 'jotai'
+import { useAtom, useSetAtom } from 'jotai'
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { slugsAtom } from './atoms'
+import { slugsAtom, storeNamesAtom } from './atoms'
 import { normalizeStoreId, storeDisplayLabel } from './store-id'
 
 /** Verifies any pasted store domain or catalog URL and adds it as a brand. */
 export function useAddBrand() {
   const [slugs, setSlugs] = useAtom(slugsAtom)
+  const setStoreNames = useSetAtom(storeNamesAtom)
   const [adding, setAdding] = useState(false)
-  const queryClient = useQueryClient()
 
   const addBrand = async (raw: string) => {
     const v = raw.trim()
@@ -34,7 +33,6 @@ export function useAddBrand() {
         return existing
       }
 
-      // Exists but switched off — flip it back on instead of re-verifying.
       setSlugs(s => ({ ...s, [existing]: true }))
       toast.success('Store added', { description: storeDisplayLabel(existing) })
 
@@ -62,9 +60,7 @@ export function useAddBrand() {
       const label = json.name ?? storeDisplayLabel(resolvedSlug)
 
       if (json.name) {
-        queryClient.setQueryData(['brand-meta', resolvedSlug], {
-          name: json.name
-        })
+        setStoreNames(prev => ({ ...prev, [resolvedSlug]: json.name! }))
       }
 
       setSlugs(s => ({ ...s, [resolvedSlug]: true }))

@@ -344,6 +344,9 @@ const extractFromJsonLd = (
         title,
         url,
         price: parsePrice(priceRaw as string | number),
+        currency: 'USD',
+        storeKind: 'universal',
+        storeOrigin: storeOrigin(storeId),
         images,
         productType: `${node.category ?? ''}`,
         bodyHtml: `${node.description ?? ''}`,
@@ -426,6 +429,9 @@ const extractFromMicrodata = (
         title,
         url,
         price: parsePrice(priceRaw),
+        currency: 'USD',
+        storeKind: 'universal',
+        storeOrigin: storeOrigin(storeId),
         images,
         available
       })
@@ -593,6 +599,9 @@ const extractFromNextData = (
         title,
         url,
         price: parsePrice(rawPrice as string | number),
+        currency: 'USD',
+        storeKind: 'universal',
+        storeOrigin: origin,
         images: imgs,
         productType: `${r.productType ?? r.category ?? ''}`,
         available:
@@ -777,6 +786,9 @@ const extractFromDomGrid = (
       title: c.title,
       url: c.url,
       price: c.price,
+      currency: 'USD',
+      storeKind: 'universal',
+      storeOrigin: origin,
       images: c.images,
       available: c.available
     })

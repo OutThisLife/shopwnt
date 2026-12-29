@@ -1,5 +1,6 @@
 import type { Product as IProduct } from '~/../types'
 import { isSameStoreSite, storeEntryUrl, storeOrigin } from '~/lib/store-id'
+import { looksLikeSizeValues } from '~/server/normalize/sizes'
 import {
   JSON_HEADERS,
   makeProduct,
@@ -24,6 +25,7 @@ interface WcProduct {
     price?: string
     regular_price?: string
     sale_price?: string
+    currency_code?: string
     currency_minor_unit?: number
   }
   images?: { src?: string }[]
@@ -153,6 +155,9 @@ const mapWcProduct = (
     title,
     url,
     price,
+    currency: p.prices?.currency_code ?? 'USD',
+    storeKind: 'woocommerce',
+    storeOrigin: origin,
     images,
     productType: decodeEntities(p.categories?.[0]?.name ?? ''),
     tags: (p.tags ?? []).map(t => decodeEntities(t.name ?? '')).filter(Boolean),
@@ -363,6 +368,11 @@ export const tryFetchSquarespace = async (
     const createdAt = item.publishOn ?? item.addedOn ?? null
     const updatedAt = item.updatedOn ?? createdAt
 
+    const sqCurrency =
+      rawVariants[0]?.salePriceMoney?.currency ??
+      rawVariants[0]?.priceMoney?.currency ??
+      'USD'
+
     products.push(
       makeProduct({
         id,
@@ -371,6 +381,9 @@ export const tryFetchSquarespace = async (
         title,
         url: itemUrl,
         price: variants[0]?.price ?? '0.00',
+        currency: sqCurrency,
+        storeKind: 'squarespace',
+        storeOrigin: origin,
         images,
         productType: item.categories?.[0] ?? '',
         tags: item.tags ?? [],
@@ -481,11 +494,17 @@ export const tryFetchBigCartel = async (
       (rawOpts.length === 1 &&
         !/^default$/i.test((rawOpts[0].name ?? '').trim()))
 
+    const optValues = rawOpts.map(o => (o.name ?? '').trim()).filter(Boolean)
+    const isSizeOption = looksLikeSizeValues(optValues, {
+      title,
+      category: p.categories?.[0]?.name ?? ''
+    })
+
     const options = hasNamedOptions
       ? [
           {
-            name: 'Size',
-            values: rawOpts.map(o => (o.name ?? '').trim()).filter(Boolean)
+            name: isSizeOption ? 'Size' : 'Option',
+            values: optValues
           }
         ]
       : []
@@ -509,6 +528,9 @@ export const tryFetchBigCartel = async (
         title,
         url: itemUrl,
         price: parsePrice(p.price),
+        currency: 'USD',
+        storeKind: 'bigcartel',
+        storeOrigin: origin,
         images,
         productType: p.categories?.[0]?.name ?? '',
         bodyHtml: p.description ?? '',

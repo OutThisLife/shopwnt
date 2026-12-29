@@ -17,13 +17,8 @@ export const JSON_HEADERS: Record<string, string> = {
   Accept: 'application/json'
 }
 
-export type StoreKind =
-  | 'shopify'
-  | 'omighty'
-  | 'woocommerce'
-  | 'squarespace'
-  | 'bigcartel'
-  | 'universal'
+import type { StoreKind } from '~/lib/catalog-types'
+export type { StoreKind }
 
 export interface VerifiedStore {
   slug: string
@@ -103,7 +98,7 @@ const isPrivateIp = (rawIp: string): boolean => {
   return true
 }
 
-/** Resolve DNS and block any hostname that points to a private/loopback/link-local IP. */
+/** Resolve DNS live and block any hostname that points to a private/loopback/link-local IP. */
 const assertPublicDestination = async (rawUrl: string): Promise<URL> => {
   const parsed = parseStoreUrl(rawUrl)
 
@@ -111,7 +106,8 @@ const assertPublicDestination = async (rawUrl: string): Promise<URL> => {
     throw new SsrfBlockedError(`Blocked or invalid URL: ${rawUrl}`)
   }
 
-  const records = await lookup(parsed.hostname, { all: true })
+  const host = parsed.hostname.toLowerCase()
+  const records = await lookup(host, { all: true })
 
   if (!records.length || records.some(r => isPrivateIp(r.address))) {
     throw new SsrfBlockedError(
@@ -344,6 +340,9 @@ export interface ProductSeed {
   title: string
   url: string
   price: string
+  currency?: string
+  storeKind?: StoreKind
+  storeOrigin?: string
   images: string[]
   productType?: string
   tags?: string[]
@@ -463,6 +462,9 @@ export const makeProduct = (seed: ProductSeed): IProduct => {
     url: seed.url,
     title: seed.title.trim(),
     price,
+    currency: seed.currency ?? 'USD',
+    storeKind: seed.storeKind,
+    storeOrigin: seed.storeOrigin,
     body_html: seed.bodyHtml ?? '',
     product_type: inferCategory(seed.title, seed.productType),
     tags: seed.tags ?? [],

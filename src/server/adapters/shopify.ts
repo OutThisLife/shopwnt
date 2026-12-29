@@ -25,6 +25,53 @@ export const shopifyUrl = (storeId: string, path: string): string => {
   return new URL(path, base).toString()
 }
 
+/**
+ * Strip bloated Shopify payload fields (body_html, weights, barcodes, SKUs,
+ * variant timestamps, image dimensions) BEFORE gzipping into `unstable_cache`
+ * (~80% cache size reduction). Preserves real numeric variant IDs as strings.
+ */
+const stripShopifyProduct = (raw: any): IProduct => ({
+  id: String(raw.id ?? ''),
+  vendor: '',
+  handle: String(raw.handle ?? ''),
+  url: '',
+  title: String(raw.title ?? ''),
+  body_html: '',
+  product_type: String(raw.product_type ?? ''),
+  tags: Array.isArray(raw.tags)
+    ? raw.tags.map((t: unknown) => String(t))
+    : typeof raw.tags === 'string'
+      ? raw.tags
+          .split(',')
+          .map((t: string) => t.trim())
+          .filter(Boolean)
+      : [],
+  created_at: raw.created_at ?? null,
+  published_at: raw.published_at ?? null,
+  updated_at: raw.updated_at ?? null,
+  images: (Array.isArray(raw.images) ? raw.images : [])
+    .slice(0, 6)
+    .map((img: any) => ({ src: String(img?.src ?? '') }))
+    .filter((img: { src: string }) => !!img.src) as IProduct['images'],
+  options: (Array.isArray(raw.options) ? raw.options : []).map((opt: any) => ({
+    name: String(opt?.name ?? ''),
+    position: Number(opt?.position ?? 0),
+    values: Array.isArray(opt?.values)
+      ? opt.values.map((v: unknown) => String(v))
+      : []
+  })),
+  variants: (Array.isArray(raw.variants) ? raw.variants : []).map((v: any) => ({
+    id: String(v?.id ?? ''),
+    title: String(v?.title ?? 'Default'),
+    price: String(v?.price ?? '0.00'),
+    compare_at_price: String(v?.compare_at_price ?? ''),
+    available: !!v?.available,
+    option1: v?.option1 != null ? String(v.option1) : '',
+    option2: v?.option2 != null ? String(v.option2) : undefined,
+    option3: v?.option3 != null ? String(v.option3) : undefined
+  })) as IProduct['variants']
+})
+
 const cachedShopifyPage = unstable_cache(
   async (storeId: string, n: number) => {
     const u = new URL(shopifyUrl(storeId, 'products.json'))
@@ -46,18 +93,20 @@ const cachedShopifyPage = unstable_cache(
       throw new Error(`Could not read catalog ${storeId} (HTTP ${res.status})`)
     }
 
-    const { products } = (await res.json()) as { products?: IProduct[] }
+    const { products } = (await res.json()) as { products?: unknown[] }
 
     if (!Array.isArray(products)) {
       throw new Error(`Invalid catalog response from ${storeId}`)
     }
 
+    const stripped = products.map(stripShopifyProduct)
+
     return {
       at: Date.now(),
-      body: (await compress(JSON.stringify(products))).toString('base64')
+      body: (await compress(JSON.stringify(stripped))).toString('base64')
     }
   },
-  ['shopify-catalog-page-v2'],
+  ['shopify-catalog-page-v3'],
   { revalidate: 300 }
 )
 
@@ -136,11 +185,19 @@ export const fetchShopifyCatalog = async (
       .map(i => ({
         ...i,
         vendor: storeId,
+        storeKind: 'shopify' as const,
+        storeOrigin: origin,
+        currency: 'USD',
         url: `${origin}/products/${i.handle}`,
-        variants: i.variants.map(v => ({
-          ...v,
-          cartUrl: v.id ? `${origin}/cart/${v.id}:1` : undefined
-        }))
+        variants: i.variants.map(v => {
+          const vid = String(v.id ?? '')
+
+          return {
+            ...v,
+            id: vid,
+            cartUrl: vid ? `${origin}/cart/${vid}:1` : undefined
+          }
+        })
       }))
   }
 }

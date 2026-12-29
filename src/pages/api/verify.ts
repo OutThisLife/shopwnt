@@ -4,7 +4,16 @@ import { verifyStore } from '~/server/adapters'
 import type { VerifiedStore } from '~/server/adapters/types'
 
 const TTL = 60 * 60_000
+const MAX_CACHE = 256
 const cache = new Map<string, { at: number; data: VerifiedStore }>()
+
+const setCache = (key: string, data: VerifiedStore) => {
+  cache.delete(key)
+  cache.set(key, { at: Date.now(), data })
+  if (cache.size > MAX_CACHE) {
+    cache.delete(cache.keys().next().value!)
+  }
+}
 
 const handler = async (
   req: NextApiRequest,
@@ -31,8 +40,8 @@ const handler = async (
     return res.status(result.status).json({ error: result.error })
   }
 
-  cache.set(cacheKey, { at: Date.now(), data: result })
-  cache.set(result.slug, { at: Date.now(), data: result })
+  setCache(cacheKey, result)
+  setCache(result.slug, result)
 
   return res.status(200).json(result)
 }

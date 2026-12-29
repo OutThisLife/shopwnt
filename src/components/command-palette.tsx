@@ -5,11 +5,12 @@ import { Plus } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import {
   brandSlugsAtom,
-  brandsReadyAtom,
   isTyping,
   normalizeStoreId,
   paletteAtom,
-  searchAtom
+  searchAtom,
+  storeDisplayLabel,
+  storeNamesAtom
 } from '~/lib'
 import { useAddBrand } from '~/lib/use-add-brand'
 import { cn } from '~/lib/utils'
@@ -25,29 +26,25 @@ import {
 function Palette({ onClose }: { onClose: () => void }) {
   const [query, setQuery] = useAtom(searchAtom)
   const slugs = useAtomValue(brandSlugsAtom)
-  const brandsReady = useAtomValue(brandsReadyAtom)
+  const names = useAtomValue(storeNamesAtom)
   const [value, setValue] = useState(query)
   const { addBrand, adding } = useAddBrand()
   const ref = useRef<HTMLDivElement>(null)
 
   const term = value.trim().toLowerCase()
-  const brands = brandsReady
-    ? slugs.filter(b => b.toLowerCase().includes(term))
-    : []
+  const brands = slugs.filter(b => {
+    const label = (names[b] ?? storeDisplayLabel(b)).toLowerCase()
+    return b.toLowerCase().includes(term) || label.includes(term)
+  })
   const target = normalizeStoreId(value)
   const canAdd = target.includes('.')
-  const hasList = brandsReady && (brands.length > 0 || canAdd)
+  const hasList = brands.length > 0 || canAdd
 
-  // Push into the atom debounced so the grid behind re-queries once per pause,
-  // not once per keystroke. A domain is an add-a-store command rather than a
-  // product query, so it leaves the grid alone.
+  // Filtering is <3ms in-memory, so a tiny 60ms settle keeps typing fluid.
   useEffect(() => {
-    if (canAdd) {
-      return
-    }
+    if (canAdd) return
 
-    const id = setTimeout(() => setQuery(value.trim()), 250)
-
+    const id = setTimeout(() => setQuery(value.trim()), 60)
     return () => clearTimeout(id)
   }, [value, canAdd, setQuery])
 
@@ -59,7 +56,6 @@ function Palette({ onClose }: { onClose: () => void }) {
     }
 
     document.addEventListener('pointerdown', onPointerDown)
-
     return () => document.removeEventListener('pointerdown', onPointerDown)
   }, [onClose])
 
@@ -70,8 +66,6 @@ function Palette({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    // Deliberately no overlay: the grid behind stays scrollable and clickable so
-    // you can watch it filter as you type.
     <div className="pointer-events-none fixed inset-x-0 top-(--bar-inset) z-50 flex justify-center px-4">
       <Command
         className="glass glass-soft animate-in fade-in-0 zoom-in-95 slide-in-from-top-2 pointer-events-auto w-full max-w-lg rounded-xl border"
@@ -86,7 +80,7 @@ function Palette({ onClose }: { onClose: () => void }) {
           autoFocus
           className="text-base"
           onValueChange={setValue}
-          placeholder="Search products, or paste any store URL…"
+          placeholder='Search "pink dress xs under 100", or paste any store URL…'
           value={value}
           wrapperClassName={cn(
             'h-14 gap-3 px-4 [&>svg]:size-5',
@@ -126,7 +120,6 @@ export function CommandPalette() {
       if (e.key === 'k' && (e.metaKey || e.ctrlKey)) {
         e.preventDefault()
         setOpen(o => !o)
-
         return
       }
 
@@ -143,7 +136,6 @@ export function CommandPalette() {
     }
 
     window.addEventListener('keydown', onKey)
-
     return () => window.removeEventListener('keydown', onKey)
   }, [setOpen])
 
