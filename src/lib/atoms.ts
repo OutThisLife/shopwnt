@@ -64,7 +64,7 @@ const DEFAULT_BRANDS: Record<string, boolean> = {
   galaxies13x: true,
   loveshackfancy: false,
   'naked-cashmere': false,
-  'nj-boutique-official': true,
+  'nj-boutique-official': false,
   'o-mighty.com/products/NEW_PRODUCT': true,
   selkiecollection: false,
   'stripe-stare': false,
