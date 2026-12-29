@@ -2,6 +2,29 @@ import type { NextApiRequest, NextApiResponse } from 'next'
 import { isValidStoreId, normalizeStoreId } from '~/lib/store-id'
 import { checkStoreHealth } from '~/server/adapters'
 
+const TTL = 5 * 60_000
+const cache = new Map<string, { at: number; ok: boolean }>()
+
+const cachedHealth = async (key: string): Promise<boolean> => {
+  const norm = normalizeStoreId(key)
+
+  if (!norm || !isValidStoreId(norm)) {
+    return false
+  }
+
+  const hit = cache.get(norm)
+
+  if (hit && Date.now() - hit.at < TTL) {
+    return hit.ok
+  }
+
+  const ok = await checkStoreHealth(norm)
+
+  cache.set(norm, { at: Date.now(), ok })
+
+  return ok
+}
+
 const handler = async (
   req: NextApiRequest,
   res: NextApiResponse<{ results: Record<string, boolean> } | { error: string }>
@@ -21,12 +44,12 @@ const handler = async (
     )
   ]
 
-  if (!keys.length || keys.some(k => !isValidStoreId(normalizeStoreId(k)))) {
+  if (!keys.length) {
     return res.status(400).json({ error: 'Invalid store identifier(s).' })
   }
 
   const pairs = await Promise.all(
-    keys.map(async key => [key, await checkStoreHealth(key)] as const)
+    keys.map(async key => [key, await cachedHealth(key)] as const)
   )
 
   res.status(200).json({ results: Object.fromEntries(pairs) })

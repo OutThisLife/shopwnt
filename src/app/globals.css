@@ -574,6 +574,13 @@
   }
 }
 
+/* Defer layout/paint for strictly below-the-fold cards in long infinite grids
+   while preserving estimated height to avoid scrollbar jumping. */
+.card-deferred {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 420px;
+}
+
 @layer base {
   * {
     border-color: var(--border);

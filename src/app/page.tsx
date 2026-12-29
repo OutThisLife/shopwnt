@@ -145,10 +145,12 @@ export default function Index() {
     data,
     isPending,
     isError,
+    isFetchNextPageError,
     isPlaceholderData,
     hasNextPage,
     isFetchingNextPage,
-    fetchNextPage
+    fetchNextPage,
+    refetch
   } = useInfiniteQuery({
     enabled: slugs.length > 0,
     queryKey: ['products', variables, PAGE_SIZE],
@@ -157,7 +159,18 @@ export default function Index() {
     // grid while it loads keeps the page interactive instead of tearing down
     // to skeletons on every toolbar touch.
     placeholderData: keepPreviousData,
-    queryFn: ({ pageParam }) => client.fetchQuery(pageOptions(pageParam)),
+    queryFn: ({ pageParam, signal }) => {
+      const opts = pageOptions(pageParam)
+      const onAbort = () => {
+        void client.cancelQueries({ queryKey: opts.queryKey, exact: true })
+      }
+
+      signal.addEventListener('abort', onAbort, { once: true })
+
+      return client
+        .fetchQuery(opts)
+        .finally(() => signal.removeEventListener('abort', onAbort))
+    },
     getNextPageParam: (lastPage, allPages) =>
       lastPage.length < PAGE_SIZE ? undefined : allPages.length * PAGE_SIZE
   })
@@ -172,13 +185,29 @@ export default function Index() {
 
   const hasMore = view.limit < products.length || !!hasNextPage
 
-  // Fetch several screens together and keep one batch ahead, but still reveal
-  // only 24 cards at a time. Fast scrolling shouldn't pay a cold start per screen.
+  // Fetch several screens together and warm the next batch only once the user
+  // scrolls within one step of the current buffer, so prefetched data doesn't
+  // expire unused before they scroll.
   useEffect(() => {
-    if (slugs.length && data && hasNextPage && !isPlaceholderData) {
+    if (
+      slugs.length &&
+      data &&
+      hasNextPage &&
+      !isPlaceholderData &&
+      view.limit >= products.length - VISIBLE_STEP
+    ) {
       void client.prefetchQuery(pageOptions(data.pages.length * PAGE_SIZE))
     }
-  }, [client, data, hasNextPage, isPlaceholderData, pageOptions, slugs.length])
+  }, [
+    client,
+    data,
+    hasNextPage,
+    isPlaceholderData,
+    pageOptions,
+    products.length,
+    slugs.length,
+    view.limit
+  ])
 
   const sentinelRef = useRef<HTMLDivElement>(null)
 
@@ -227,7 +256,7 @@ export default function Index() {
 
   if (!brandsReady && Object.keys(allSlugs).length > 0) {
     return (
-      <div className={`${GRID} pt-8`}>
+      <div className={GRID}>
         {Array.from({ length: 6 }).map((_, i) => (
           <Loading index={i} key={i} />
         ))}
@@ -245,9 +274,14 @@ export default function Index() {
     )
   }
 
-  if (isError) {
+  if (isError && !products.length) {
     return (
       <EmptyState
+        action={
+          <Button onClick={() => refetch()} size="sm" variant="outline">
+            Try again
+          </Button>
+        }
         description="We couldn't reach the store right now. Try again in a moment."
         icon={<TriangleAlert className="size-6" />}
         title="Something went wrong"
@@ -299,6 +333,7 @@ export default function Index() {
       <div className={GRID}>
         {products.slice(0, view.limit).map((p, index) => (
           <Item
+            defer={index >= 6}
             key={`${p.vendor}-${p.id}`}
             {...p}
             priority={index < 2}
@@ -316,7 +351,18 @@ export default function Index() {
         </div>
       )}
 
-      {!hasMore && (
+      {isFetchNextPageError && (
+        <div className="flex flex-col items-center gap-2 py-8 text-center">
+          <p className="text-muted-foreground text-sm">
+            Couldn't load the next batch.
+          </p>
+          <Button onClick={() => fetchNextPage()} size="sm" variant="outline">
+            Retry
+          </Button>
+        </div>
+      )}
+
+      {!hasMore && !isFetchNextPageError && (
         <p className="text-muted-foreground py-10 text-center text-sm">
           You've reached the end.
         </p>

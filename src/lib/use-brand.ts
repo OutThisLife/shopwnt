@@ -12,6 +12,8 @@ export function useBrandName(slug: string) {
     queryKey: ['brand-meta', slug],
     enabled: !!slug,
     staleTime: Infinity,
+    retry: false,
+    retryOnMount: false,
     queryFn: async () => {
       const res = await fetch(`/api/brand?slug=${encodeURIComponent(slug)}`)
       const json = await res.json()

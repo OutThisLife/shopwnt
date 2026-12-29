@@ -1,7 +1,6 @@
 import { atom } from 'jotai'
 import { atomWithStorage, selectAtom } from 'jotai/utils'
 import type { SetStateAction } from 'react'
-import { client } from '.'
 import { normalizeStoreId } from './store-id'
 
 export type SortField = 'price' | 'arrived' | 'revised'
@@ -81,10 +80,6 @@ export const slugsAtom = atom(
   get => get(slugs),
   (get, set, arg: SetStateAction<Record<string, boolean>>) => {
     set(slugs, typeof arg === 'function' ? arg(get(slugs)) : arg)
-
-    Object.entries(get(slugs))
-      .filter(([, v]) => !v)
-      .forEach(([k]) => client.removeQueries({ queryKey: ['products', k] }))
   }
 )
 
@@ -144,6 +139,7 @@ export const activeSlugsAtom = atom(get => {
     .filter(([, v]) => v)
     .map(([k]) => normalizeStoreId(k))
     .filter(Boolean)
+    .sort()
 })
 
 export const sortAtom = atomWithStorage<SortId>('shopwnt:sort', 'newest')

@@ -1,7 +1,6 @@
 'use client'
 
 import { ExternalLink } from 'lucide-react'
-import Image from 'next/image'
 import { memo, useCallback, useEffect, useState } from 'react'
 import type { Product } from '~/../types'
 import {
@@ -28,6 +27,7 @@ import {
 type ItemProps = Partial<Product> & {
   sortField?: SortField
   priority?: boolean
+  defer?: boolean
 }
 
 /** Only Shopify CDN URLs accept `?width=...`; leave other store image URLs intact. */
@@ -35,6 +35,13 @@ const imageSrc = (src: string, width: number) =>
   isShopifyCdnUrl(src)
     ? `${src}${src.includes('?') ? '&' : '?'}width=${width}`
     : src
+
+const PHOTO_SIZES = '(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw'
+
+const shopifySrcSet = (src: string) =>
+  isShopifyCdnUrl(src)
+    ? [400, 640, 960].map(w => `${imageSrc(src, w)} ${w}w`).join(', ')
+    : undefined
 
 /** Frosted chip shared by everything that floats on the photo. */
 const CHIP = 'bg-background/70 backdrop-blur-md'
@@ -89,7 +96,55 @@ const sizesOf = (
   return [...byLabel.values()]
 }
 
-/** Keep slide geometry, but don't download a wardrobe of hidden photos. */
+function PhotoFrame({
+  img,
+  title,
+  isLcpCandidate,
+  isHiddenSlide
+}: {
+  img: Product['images'][number]
+  title: string
+  isLcpCandidate: boolean
+  isHiddenSlide: boolean
+}) {
+  const isShopify = isShopifyCdnUrl(img.src)
+
+  return (
+    <div className="relative aspect-3/4 w-full overflow-hidden">
+      <div className="card-window absolute inset-0">
+        {isShopify && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            aria-hidden
+            alt=""
+            className="absolute inset-0 size-full scale-110 object-cover opacity-[0.07] saturate-75"
+            decoding="async"
+            fetchPriority="low"
+            loading="lazy"
+            src={imageSrc(img.src, 64)}
+          />
+        )}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          alt={title}
+          className="absolute inset-0 size-full object-contain object-center"
+          decoding={isLcpCandidate ? 'sync' : 'async'}
+          fetchPriority={
+            isLcpCandidate ? 'high' : isHiddenSlide ? 'low' : undefined
+          }
+          loading={isLcpCandidate || isHiddenSlide ? 'eager' : 'lazy'}
+          sizes={isShopify ? PHOTO_SIZES : undefined}
+          src={imageSrc(img.src, 960)}
+          srcSet={shopifySrcSet(img.src)}
+        />
+      </div>
+    </div>
+  )
+}
+
+const CAROUSEL_OPTS = { loop: true, watchDrag: true } as const
+
+/** Keep slide geometry, skip Embla on single-photo cards, and warm nearby slides on intent. */
 function ProductPhotos({
   images,
   title,
@@ -134,67 +189,49 @@ function ProductPhotos({
     return <div className="bg-muted/60 size-full" />
   }
 
+  if (!multi) {
+    return (
+      <PhotoFrame
+        img={images[0]}
+        isHiddenSlide={false}
+        isLcpCandidate={priority}
+        title={title ?? ''}
+      />
+    )
+  }
+
   return (
     <Carousel
       className="size-full"
       onFocusCapture={warmPhotos}
-      onPointerEnter={warmPhotos}
-      onTouchStart={warmPhotos}
-      opts={{ loop: true, watchDrag: multi }}
+      onPointerEnter={e => {
+        if (e.pointerType === 'mouse') {
+          warmPhotos()
+        }
+      }}
+      opts={CAROUSEL_OPTS}
       setApi={setApi}>
       <CarouselContent className="ml-0 h-full">
-        {images.map((img, index) => {
-          const isLcpCandidate = priority && index === 0
-          const isHiddenSlide = index > 0
-
-          return (
-            <CarouselItem className="pl-0" key={img.src}>
-              <div className="relative aspect-3/4 w-full overflow-hidden">
-                {loaded.has(index) && (
-                  <div className="card-window absolute inset-0">
-                    <Image
-                      aria-hidden
-                      alt=""
-                      className="scale-110 object-cover opacity-[0.07] saturate-75"
-                      fetchPriority="low"
-                      fill
-                      loading="lazy"
-                      sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-                      src={imageSrc(img.src, 64)}
-                      unoptimized
-                    />
-                    <Image
-                      alt={title ?? ''}
-                      className="object-contain object-center"
-                      fetchPriority={
-                        isLcpCandidate
-                          ? 'high'
-                          : isHiddenSlide
-                            ? 'low'
-                            : undefined
-                      }
-                      fill
-                      loading={
-                        isLcpCandidate || isHiddenSlide ? 'eager' : 'lazy'
-                      }
-                      sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-                      src={imageSrc(img.src, 1200)}
-                      unoptimized
-                    />
-                  </div>
-                )}
-              </div>
-            </CarouselItem>
-          )
-        })}
+        {images.map((img, index) => (
+          <CarouselItem className="pl-0" key={img.src}>
+            {loaded.has(index) ? (
+              <PhotoFrame
+                img={img}
+                isHiddenSlide={index > 0}
+                isLcpCandidate={priority && index === 0}
+                title={title ?? ''}
+              />
+            ) : (
+              <div className="relative aspect-3/4 w-full overflow-hidden" />
+            )}
+          </CarouselItem>
+        ))}
       </CarouselContent>
 
-      {multi && (
-        <div className="opacity-0 transition-opacity group-hover:opacity-100">
-          <CarouselPrevious className={CHIP} />
-          <CarouselNext className={CHIP} />
-        </div>
-      )}
+      <div className="opacity-0 transition-opacity group-hover:opacity-100">
+        <CarouselPrevious className={CHIP} />
+        <CarouselNext className={CHIP} />
+      </div>
     </Carousel>
   )
 }
@@ -211,7 +248,8 @@ function Item({
   published_at,
   updated_at,
   sortField = 'arrived',
-  priority = false
+  priority = false,
+  defer = false
 }: ItemProps) {
   const price = Number(listPrice)
   const { name: vendorName, resolving: resolvingVendor } = useBrandName(
@@ -228,7 +266,11 @@ function Item({
   const sizes = sizesOf(options, variants)
 
   return (
-    <Card className="card-window-scope group gap-0 overflow-hidden py-0 shadow-none">
+    <Card
+      className={cn(
+        'card-window-scope group gap-0 overflow-hidden py-0 shadow-none',
+        defer && 'card-deferred'
+      )}>
       <CardContent className="px-0">
         {/* Card is the photo — meta floats on it, no footer band. */}
         <div className="bg-muted/40 relative aspect-3/4 w-full">

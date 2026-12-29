@@ -77,5 +77,9 @@ export function useFacets() {
     }
   }, [data, isPlaceholderData, prune])
 
-  return { facets: data ?? [], loading: isPending && slugs.length > 0 }
+  return {
+    facets: data ?? [],
+    isPlaceholderData,
+    loading: isPending && slugs.length > 0
+  }
 }

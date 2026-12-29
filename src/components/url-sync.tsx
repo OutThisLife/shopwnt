@@ -5,6 +5,8 @@ import { atom, useAtom, useSetAtom } from 'jotai'
 import { useEffect, useState } from 'react'
 import {
   facetsAtom,
+  isValidStoreId,
+  normalizeStoreId,
   resolveSortId,
   searchAtom,
   slugsAtom,
@@ -29,6 +31,14 @@ const encodeFacets = (facets: Record<string, string[]>) =>
     )
     .join(',')
 
+const safeDecode = (s: string): string => {
+  try {
+    return decodeURIComponent(s)
+  } catch {
+    return ''
+  }
+}
+
 const decodeFacets = (raw: string): Record<string, string[]> =>
   Object.fromEntries(
     raw
@@ -40,15 +50,14 @@ const decodeFacets = (raw: string): Record<string, string[]> =>
           return null
         }
 
+        const key = safeDecode(part.slice(0, at))
         const values = part
           .slice(at + 1)
           .split('|')
-          .map(decodeURIComponent)
+          .map(safeDecode)
           .filter(Boolean)
 
-        return values.length
-          ? ([decodeURIComponent(part.slice(0, at)), values] as const)
-          : null
+        return key && values.length ? ([key, values] as const) : null
       })
       .filter(Boolean) as (readonly [string, string[]])[]
   )
@@ -90,24 +99,34 @@ export function UrlSync() {
     }
 
     if (b !== null) {
-      const list = b
-        .split(',')
-        .map(x => x.trim())
-        .filter(Boolean)
+      const list = [
+        ...new Set(
+          b
+            .split(',')
+            .map(normalizeStoreId)
+            .filter(id => id && isValidStoreId(id))
+        )
+      ]
 
-      setSlugs(prev => {
-        const next: Record<string, boolean> = {}
+      if (list.length) {
+        setSlugs(prev => {
+          const next: Record<string, boolean> = {}
 
-        for (const k of Object.keys(prev)) {
-          next[k] = false
-        }
+          for (const k of Object.keys(prev)) {
+            const norm = normalizeStoreId(k)
 
-        for (const k of list) {
-          next[k] = true
-        }
+            if (norm && isValidStoreId(norm)) {
+              next[norm] = false
+            }
+          }
 
-        return next
-      })
+          for (const k of list) {
+            next[k] = true
+          }
+
+          return next
+        })
+      }
     }
 
     setReady(true)

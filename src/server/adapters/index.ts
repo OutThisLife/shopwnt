@@ -97,8 +97,11 @@ const cachedWebCatalog = unstable_cache(
   { revalidate: 300 }
 )
 
-const memCache = new Map<string, CatalogSnapshot>()
+const memCache = new Map<string, CatalogSnapshot & { cachedAt: number }>()
 const inflight = new Map<string, Promise<IProduct[]>>()
+const shopifyDomainHint = new Map<string, { at: number; isShopify: boolean }>()
+const SWR_FLOOR_MS = 15_000
+const HINT_TTL_MS = 30 * 60_000
 
 /**
  * Fetch any store's normalized catalog (Shopify slug, O-Mighty, WooCommerce,
@@ -113,8 +116,12 @@ export const fetchStoreCatalog = (rawId: string): Promise<IProduct[]> => {
   }
 
   const hit = memCache.get(storeId)
+  const now = Date.now()
 
-  if (hit && Date.now() - hit.at < TTL) {
+  // Reuse decoded catalogs within the stock TTL, and keep a brief warm floor
+  // so stale-while-revalidate responses from Next's Data Cache don't re-gunzip
+  // and re-parse on every concurrent hit.
+  if (hit && (now - hit.at < TTL || now - hit.cachedAt < SWR_FLOOR_MS)) {
     return Promise.resolve(hit.items)
   }
 
@@ -132,11 +139,20 @@ export const fetchStoreCatalog = (rawId: string): Promise<IProduct[]> => {
     // Custom-domain Shopify stores use Shopify's per-page cache directly so
     // large catalogs stay under Next's 2 MB Data Cache limit and keep real TTLs.
     if (!isOmightyStore(storeId) && !storeId.includes('/')) {
-      const shopifyProbe = await checkShopifyProductsEndpoint(
-        storeOrigin(storeId)
-      )
+      const hint = shopifyDomainHint.get(storeId)
+      const isShopifyDomain =
+        hint && Date.now() - hint.at < HINT_TTL_MS
+          ? hint.isShopify
+          : (await checkShopifyProductsEndpoint(storeOrigin(storeId))).ok
 
-      if (shopifyProbe.ok) {
+      if (!hint || Date.now() - hint.at >= HINT_TTL_MS) {
+        shopifyDomainHint.set(storeId, {
+          at: Date.now(),
+          isShopify: isShopifyDomain
+        })
+      }
+
+      if (isShopifyDomain) {
         return fetchShopifyCatalog(storeId)
       }
     }
@@ -152,7 +168,7 @@ export const fetchStoreCatalog = (rawId: string): Promise<IProduct[]> => {
   const next = load
     .then(snapshot => {
       memCache.delete(storeId)
-      memCache.set(storeId, snapshot)
+      memCache.set(storeId, { ...snapshot, cachedAt: Date.now() })
 
       if (memCache.size > 24) {
         memCache.delete(memCache.keys().next().value!)

@@ -22,12 +22,13 @@ export function BrandHealthcheck() {
       return
     }
 
-    ran.current = true
     setReady(true)
 
     const keys = Object.keys(slugs)
 
     if (!keys.length) {
+      ran.current = true
+
       return
     }
 
@@ -46,8 +47,10 @@ export function BrandHealthcheck() {
           return
         }
 
+        ran.current = true
+
         const results = json?.results ?? {}
-        const failed = res.ok ? keys.filter(k => !results[k]) : []
+        const failed = res.ok ? keys.filter(k => results[k] === false) : []
 
         if (failed.length) {
           setSlugs(prev => {

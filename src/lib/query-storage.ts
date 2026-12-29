@@ -75,8 +75,17 @@ export function persistQueries(client: QueryClient) {
           query.state.status === 'success'
       })
 
-      // Reload starts at the top. Don't serialize an entire infinite-scroll session.
-      snapshot.queries = snapshot.queries.slice(0, 12).map(query => {
+      // Reload starts at the top. Keep active product/facet queries first so
+      // brand-meta rows can't evict them, and don't serialize an entire
+      // infinite-scroll session.
+      const productsAndFacets = snapshot.queries
+        .filter(q => q.queryKey[0] === 'products' || q.queryKey[0] === 'facets')
+        .slice(-6)
+      const brandMetas = snapshot.queries
+        .filter(q => q.queryKey[0] === 'brand-meta')
+        .slice(-24)
+
+      snapshot.queries = [...productsAndFacets, ...brandMetas].map(query => {
         if (query.queryKey[0] !== 'products') {
           return query
         }

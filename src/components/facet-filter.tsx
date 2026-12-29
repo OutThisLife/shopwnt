@@ -53,7 +53,7 @@ export function FacetFilter({ className }: { className?: string }) {
   const search = useAtomValue(searchAtom)
   const count = useAtomValue(facetCountAtom)
   const clear = useSetAtom(facetsAtom)
-  const { facets, loading } = useFacets()
+  const { facets, isPlaceholderData, loading } = useFacets()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const hover = useHoverOpen(open, setOpen)
@@ -74,8 +74,26 @@ export function FacetFilter({ className }: { className?: string }) {
     groups: []
   })
 
-  if (facets.length && layout.key !== signature) {
-    setLayout({ key: signature, groups: facets })
+  if (!isPlaceholderData && facets.length) {
+    if (layout.key !== signature) {
+      setLayout({ key: signature, groups: facets })
+    } else {
+      // Cold-loading with `?filters=...` can pin a pre-narrowed subset; when
+      // filters are later cleared, merge any newly revealed groups/values in
+      // without reordering what's already pinned.
+      const existing = new Map(
+        layout.groups.map(g => [g.key, new Set(g.values.map(v => v.value))])
+      )
+      const expanded = facets.some(g => {
+        const known = existing.get(g.key)
+
+        return !known || g.values.some(v => !known.has(v.value))
+      })
+
+      if (expanded) {
+        setLayout({ key: signature, groups: facets })
+      }
+    }
   }
 
   const pinned = layout.key === signature ? layout.groups : facets
