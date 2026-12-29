@@ -11,7 +11,13 @@ import { Loader } from './ui/loader'
 const money = (cents: number) =>
   (cents / 100).toLocaleString('en-US', { currency: 'USD', style: 'currency' })
 
-function VariantRow({ variant }: { variant: InspectVariant }) {
+function VariantRow({
+  variant,
+  productUrl
+}: {
+  variant: InspectVariant
+  productUrl: string
+}) {
   const [copied, setCopied] = useState(false)
 
   const copy = async () => {
@@ -47,13 +53,17 @@ function VariantRow({ variant }: { variant: InspectVariant }) {
         <div className="mt-2 flex items-center gap-1.5">
           <Button asChild className="h-7 flex-1 text-xs" size="sm">
             <a href={variant.cartUrl} rel="noopener noreferrer" target="_blank">
-              Add to cart
+              {variant.cartUrl === productUrl ? 'Open product' : 'Add to cart'}
               <ExternalLink className="size-3" />
             </a>
           </Button>
 
           <Button
-            aria-label="Copy cart link"
+            aria-label={
+              variant.cartUrl === productUrl
+                ? 'Copy product link'
+                : 'Copy cart link'
+            }
             className="size-7"
             onClick={copy}
             size="icon"
@@ -162,9 +172,8 @@ export function Inspector() {
 
             {!error && !result && !loading && (
               <p className="text-muted-foreground text-xs leading-relaxed">
-                Paste any Shopify product URL to see every variant, what the
-                store is really holding, and a direct add-to-cart link —
-                including sizes the storefront hides.
+                Paste any product URL (Shopify, O-Mighty, or any store with
+                size/variant markup) to see available options and direct links.
               </p>
             )}
 
@@ -181,7 +190,11 @@ export function Inspector() {
 
                 <ul className="flex flex-col gap-2">
                   {result.variants.map(v => (
-                    <VariantRow key={v.id} variant={v} />
+                    <VariantRow
+                      key={v.id}
+                      productUrl={result.productUrl}
+                      variant={v}
+                    />
                   ))}
                 </ul>
               </>

@@ -1,25 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
-
-const UA =
-  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36'
-
-const SLUG = /^[a-z0-9][a-z0-9-]*$/
-
-const check = async (slug: string): Promise<boolean> => {
-  try {
-    const res = await fetch(
-      `https://${slug}.myshopify.com/products.json?limit=1`,
-      {
-        cache: 'no-store',
-        headers: { 'User-Agent': UA, Accept: 'application/json' }
-      }
-    )
-
-    return res.ok
-  } catch {
-    return false
-  }
-}
+import { isValidStoreId, normalizeStoreId } from '~/lib/store-id'
+import { checkStoreHealth } from '~/server/adapters'
 
 const handler = async (
   req: NextApiRequest,
@@ -28,24 +9,24 @@ const handler = async (
   const raw = String(req.query.slugs ?? req.query.slug ?? '').trim()
 
   if (!raw) {
-    return res.status(400).json({ error: 'Missing slug(s).' })
+    return res.status(400).json({ error: 'Missing store identifier(s).' })
   }
 
-  const slugs = [
+  const keys = [
     ...new Set(
       raw
         .split(',')
-        .map(s => s.trim().toLowerCase())
+        .map(s => s.trim())
         .filter(Boolean)
     )
   ]
 
-  if (!slugs.length || slugs.some(s => !SLUG.test(s))) {
-    return res.status(400).json({ error: 'Invalid slug(s).' })
+  if (!keys.length || keys.some(k => !isValidStoreId(normalizeStoreId(k)))) {
+    return res.status(400).json({ error: 'Invalid store identifier(s).' })
   }
 
   const pairs = await Promise.all(
-    slugs.map(async slug => [slug, await check(slug)] as const)
+    keys.map(async key => [key, await checkStoreHealth(key)] as const)
   )
 
   res.status(200).json({ results: Object.fromEntries(pairs) })

@@ -7,7 +7,7 @@ import {
   activeSlugsAtom,
   brandSlugsAtom,
   brandsReadyAtom,
-  storeHost
+  normalizeStoreId
 } from '~/lib'
 import { useAddBrand } from '~/lib/use-add-brand'
 import { useBrand } from '~/lib/use-brand'
@@ -77,8 +77,14 @@ export function BrandFilter({ className }: { className?: string }) {
     }
   }
 
+  const target = normalizeStoreId(query)
   const canAdd =
-    brandsReady && term && !brands.some(b => b.toLowerCase() === term)
+    brandsReady &&
+    !!term &&
+    !brands.some(
+      b =>
+        b.toLowerCase() === term || (target && normalizeStoreId(b) === target)
+    )
 
   return (
     <Popover onOpenChange={setOpen} open={open}>
@@ -108,7 +114,7 @@ export function BrandFilter({ className }: { className?: string }) {
                 add()
               }
             }}
-            placeholder="Search or add a store…"
+            placeholder="Search or paste any store URL…"
             value={query}
           />
 
@@ -136,7 +142,7 @@ export function BrandFilter({ className }: { className?: string }) {
                 ) : (
                   <Plus className="text-muted-foreground size-3.5 shrink-0" />
                 )}
-                <span>Add “{storeHost(query) || query.trim()}”</span>
+                <span className="truncate">Add “{target || query.trim()}”</span>
               </DropdownRow>
             </div>
           )}

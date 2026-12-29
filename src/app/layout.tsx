@@ -24,7 +24,7 @@ export const metadata: Metadata = {
     default: 'shopwnt',
     template: '%s · shopwnt'
   },
-  description: 'Track fresh arrivals across your favorite Shopify brands.',
+  description: 'Track fresh arrivals across your favorite shops.',
   applicationName: 'shopwnt'
 }
 

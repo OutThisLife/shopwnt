@@ -1,7 +1,11 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
-
-const UA =
-  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36'
+import { parseStoreUrl } from '~/lib/store-id'
+import {
+  inspectOmightyProduct,
+  isOmightyStore
+} from '~/server/adapters/omighty'
+import { HTML_HEADERS, JSON_HEADERS, safeFetch } from '~/server/adapters/types'
+import { inspectUniversalProduct } from '~/server/adapters/universal'
 
 export interface InspectVariant {
   id: number
@@ -23,11 +27,11 @@ export interface InspectResult {
   variants: InspectVariant[]
 }
 
-// Each lookup costs the store two requests, and they rate-limit aggressively.
+// Each lookup costs the store up to two requests, and they rate-limit aggressively.
 const TTL = 60_000
 const cache = new Map<string, { at: number; data: InspectResult }>()
 
-const parseTarget = (raw: string) => {
+const parseShopifyTarget = (raw: string) => {
   const s = raw.trim().replace(/^(https?:\/\/|\/\/)/, '')
   const m = /^([^/\s]+)\/products\/([^/?#\s]+)/.exec(s.split('?')[0])
 
@@ -78,25 +82,17 @@ const themeCounters = (html: string) => {
   return out
 }
 
-const handler = async (
-  req: NextApiRequest,
-  res: NextApiResponse<InspectResult | { error: string }>
-) => {
-  const target = parseTarget(String(req.query?.u ?? ''))
+const tryInspectShopify = async (
+  raw: string
+): Promise<{ data?: InspectResult; rateLimited?: boolean } | null> => {
+  const target = parseShopifyTarget(raw)
 
   if (!target) {
-    return res.status(400).json({
-      error: 'Paste a full product URL, e.g. store.com/products/handle'
-    })
+    return null
   }
 
   const { origin, handle } = target
   const productUrl = `${origin}/products/${handle}`
-  const hit = cache.get(productUrl)
-
-  if (hit && Date.now() - hit.at < TTL) {
-    return res.status(200).json(hit.data)
-  }
 
   let product: {
     title?: string
@@ -108,51 +104,44 @@ const handler = async (
     }[]
   }
 
-  let status = 0
-
   try {
-    // Stock moves; never serve this from Next's fetch cache.
-    const r = await fetch(`${productUrl}.js`, {
-      cache: 'no-store',
-      headers: { 'User-Agent': UA, Accept: 'application/json' }
+    const r = await safeFetch(`${productUrl}.js`, {
+      headers: JSON_HEADERS,
+      timeoutMs: 8_000,
+      retries: 0
     })
 
-    status = r.status
+    if (r.status === 429) {
+      return { rateLimited: true }
+    }
 
     if (!r.ok) {
-      throw new Error(`${r.status}`)
+      return null
     }
 
     product = await r.json()
   } catch {
-    return status === 429
-      ? res.status(429).json({
-          error: 'That store is rate-limiting us. Wait a few seconds and retry.'
-        })
-      : res.status(502).json({
-          error:
-            "Couldn't read that product — not a Shopify store, or it blocked us."
-        })
+    return null
   }
 
   if (!product?.variants?.length) {
-    return res.status(404).json({ error: 'No variants found on that product.' })
+    return null
   }
 
-  // Best effort: a store without a custom stock layer still gives useful output.
   let counters = new Map<string, ThemeCounter>()
 
   try {
-    const r = await fetch(productUrl, {
-      cache: 'no-store',
-      headers: { 'User-Agent': UA, Accept: 'text/html' }
+    const r = await safeFetch(productUrl, {
+      headers: HTML_HEADERS,
+      timeoutMs: 8_000,
+      retries: 0
     })
 
     if (r.ok) {
       counters = themeCounters(await r.text())
     }
   } catch {
-    // Ignore — fall back to Shopify's own availability.
+    // Fall back to Shopify's own availability.
   }
 
   const variants: InspectVariant[] = product.variants.map(v => {
@@ -172,17 +161,85 @@ const handler = async (
     }
   })
 
-  const data: InspectResult = {
-    origin,
-    handle,
-    title: product.title ?? handle,
-    productUrl,
-    variants
+  return {
+    data: {
+      origin,
+      handle,
+      title: product.title ?? handle,
+      productUrl,
+      variants
+    }
+  }
+}
+
+const handler = async (
+  req: NextApiRequest,
+  res: NextApiResponse<InspectResult | { error: string }>
+) => {
+  const raw = String(req.query?.u ?? '').trim()
+  const parsed = parseStoreUrl(raw)
+
+  if (!parsed || parsed.pathname === '/') {
+    return res.status(400).json({
+      error: 'Paste a full product URL, e.g. store.com/products/handle'
+    })
   }
 
-  cache.set(productUrl, { at: Date.now(), data })
+  const canonical = parsed.toString()
+  const hit = cache.get(canonical)
 
-  res.status(200).json(data)
+  if (hit && Date.now() - hit.at < TTL) {
+    return res.status(200).json(hit.data)
+  }
+
+  // 1. O-Mighty product pages (e.g. o-mighty.com/products/NEW_PRODUCT/all/19854).
+  if (isOmightyStore(parsed.hostname)) {
+    try {
+      const omighty = await inspectOmightyProduct(canonical)
+
+      if (omighty) {
+        cache.set(canonical, { at: Date.now(), data: omighty })
+
+        return res.status(200).json(omighty)
+      }
+    } catch {
+      return res
+        .status(502)
+        .json({ error: "Couldn't reach O-Mighty right now." })
+    }
+  }
+
+  // 2. Shopify product JSON + warehouse counters.
+  const shopify = await tryInspectShopify(canonical)
+
+  if (shopify?.rateLimited) {
+    return res.status(429).json({
+      error: 'That store is rate-limiting us. Wait a few seconds and retry.'
+    })
+  }
+
+  if (shopify?.data) {
+    cache.set(canonical, { at: Date.now(), data: shopify.data })
+
+    return res.status(200).json(shopify.data)
+  }
+
+  // 3. Universal product page fallback (JSON-LD offers or size <select>).
+  try {
+    const universal = await inspectUniversalProduct(canonical)
+
+    if (universal) {
+      cache.set(canonical, { at: Date.now(), data: universal })
+
+      return res.status(200).json(universal)
+    }
+  } catch {
+    // Fall through to 502 below.
+  }
+
+  return res.status(502).json({
+    error: "Couldn't read variants from that product URL."
+  })
 }
 
 export default handler

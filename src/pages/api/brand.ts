@@ -1,8 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
+import { isValidStoreId, normalizeStoreId } from '~/lib/store-id'
+import { fetchStoreName } from '~/server/adapters'
 
-const UA =
-  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36'
-const SLUG = /^[a-z0-9][a-z0-9-]*$/
 const TTL = 24 * 60 * 60_000
 const cache = new Map<string, { at: number; name: string }>()
 
@@ -10,34 +9,27 @@ const handler = async (
   req: NextApiRequest,
   res: NextApiResponse<{ name: string } | { error: string }>
 ) => {
-  const slug = String(req.query.slug ?? '')
-    .trim()
-    .toLowerCase()
+  const raw = String(req.query.slug ?? '').trim()
+  const storeId = normalizeStoreId(raw)
 
-  if (!SLUG.test(slug)) {
-    return res.status(400).json({ error: 'Invalid store slug.' })
+  if (!storeId || !isValidStoreId(storeId)) {
+    return res.status(400).json({ error: 'Invalid store identifier.' })
   }
 
-  const hit = cache.get(slug)
+  const hit = cache.get(storeId)
 
   if (hit && Date.now() - hit.at < TTL) {
     return res.status(200).json({ name: hit.name })
   }
 
   try {
-    const upstream = await fetch(`https://${slug}.myshopify.com/meta.json`, {
-      headers: { 'User-Agent': UA, Accept: 'application/json' }
-    })
-    const meta = (await upstream.json().catch(() => null)) as {
-      name?: string
-    } | null
-    const name = meta?.name?.trim()
+    const name = await fetchStoreName(storeId)
 
-    if (!upstream.ok || !name) {
+    if (!name) {
       return res.status(404).json({ error: 'Store name unavailable.' })
     }
 
-    cache.set(slug, { at: Date.now(), name })
+    cache.set(storeId, { at: Date.now(), name })
 
     return res.status(200).json({ name })
   } catch {

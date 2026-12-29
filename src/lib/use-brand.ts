@@ -4,15 +4,9 @@ import { useIsFetching, useQuery } from '@tanstack/react-query'
 import { useAtom } from 'jotai'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { brandActiveAtom } from './atoms'
+import { storeDisplayLabel } from './store-id'
 
-const fallbackName = (slug: string) =>
-  slug
-    .split('-')
-    .filter(Boolean)
-    .map(word => word[0]?.toUpperCase() + word.slice(1))
-    .join(' ')
-
-/** Canonical storefront name, independently cached by Shopify slug. */
+/** Canonical storefront name, independently cached by store identifier. */
 export function useBrandName(slug: string) {
   const { data, isPending: resolving } = useQuery<{ name: string }>({
     queryKey: ['brand-meta', slug],
@@ -31,7 +25,7 @@ export function useBrandName(slug: string) {
   })
 
   return {
-    name: data?.name ?? fallbackName(slug),
+    name: data?.name ?? storeDisplayLabel(slug),
     resolving
   } as const
 }

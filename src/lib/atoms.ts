@@ -1,7 +1,8 @@
 import { atom } from 'jotai'
 import { atomWithStorage, selectAtom } from 'jotai/utils'
 import type { SetStateAction } from 'react'
-import { clean, client } from '.'
+import { client } from '.'
+import { normalizeStoreId } from './store-id'
 
 export type SortField = 'price' | 'arrived' | 'revised'
 export type SortDir = 'ASC' | 'DESC'
@@ -65,6 +66,7 @@ const DEFAULT_BRANDS: Record<string, boolean> = {
   loveshackfancy: false,
   'naked-cashmere': false,
   'nj-boutique-official': true,
+  'o-mighty.com/products/NEW_PRODUCT': true,
   selkiecollection: false,
   'stripe-stare': false,
   veronicabeard: false
@@ -140,7 +142,8 @@ export const activeSlugsAtom = atom(get => {
 
   return Object.entries(get(slugsAtom))
     .filter(([, v]) => v)
-    .map(([k]) => clean(k))
+    .map(([k]) => normalizeStoreId(k))
+    .filter(Boolean)
 })
 
 export const sortAtom = atomWithStorage<SortId>('shopwnt:sort', 'newest')

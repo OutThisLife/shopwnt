@@ -1,34 +1,12 @@
-import { promisify } from 'node:util'
-import { gzip, gunzip } from 'node:zlib'
-import { unstable_cache } from 'next/cache'
-import { after } from 'next/server'
 import type { Product as IProduct } from '~/../types'
 import { arrivedAt, clean, fetcher, revisedAt } from '~/lib'
+import { isShopifySlug, normalizeStoreId } from '~/lib/store-id'
+import { fetchStoreCatalog } from './adapters'
+import { shopifyUrl } from './adapters/shopify'
+import { JSON_HEADERS } from './adapters/types'
 
-const PER_PAGE = 250
-const MAX_PAGES = 20
-/** Pages fetched concurrently once page 1 proves there's more. */
-const BATCH = 5
-const TTL = 5 * 60_000
-const compress = promisify(gzip)
-const decompress = promisify(gunzip)
-
-interface Catalog {
-  at: number
-  items: IProduct[]
-}
-
-const shopify = (slug: string, path: string) =>
-  new URL(path, `https://${slug}.myshopify.com`).toString()
-
-/** Same browser-shaped headers the health probe uses; Shopify 430s bare bots. */
-const HEADERS = {
-  'User-Agent':
-    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36',
-  Accept: 'application/json'
-}
-
-const priceOf = (i: IProduct) => parseFloat(i?.variants?.[0]?.price) || 0
+const priceOf = (i: IProduct) =>
+  parseFloat(i?.variants?.[0]?.price ?? i?.price ?? '') || 0
 
 const norm = (s: string) =>
   `${s ?? ''}`
@@ -58,154 +36,6 @@ const cmp: Record<string, (a: any, b: any) => number> = {
   price: (a, b) => metaOf(a).price - metaOf(b).price,
   arrived: (a, b) => metaOf(a).arrived - metaOf(b).arrived,
   revised: (a, b) => metaOf(a).revised - metaOf(b).revised
-}
-
-// Process-local Maps disappear on serverless cold starts. Cache validated pages
-// in Next's persistent Data Cache instead. A raw Shopify page can exceed its
-// 2 MB entry limit; compression retains every field without caching a partial catalog.
-const cachedPage = unstable_cache(
-  async (slug: string, n: number) => {
-    const u = new URL(shopify(slug, 'products.json'))
-
-    u.searchParams.set('limit', `${PER_PAGE}`)
-    u.searchParams.set('page', `${n}`)
-
-    const res = await fetch(u, {
-      headers: HEADERS,
-      cache: 'no-store',
-      signal: AbortSignal.timeout(10_000)
-    })
-
-    // A removed store is empty; throttling and failed later pages aren't.
-    if (n === 1 && (res.status === 404 || res.status === 410)) {
-      return { at: Date.now(), body: (await compress('[]')).toString('base64') }
-    }
-
-    if (!res.ok) {
-      throw new Error(`Could not read catalog ${slug} (HTTP ${res.status})`)
-    }
-
-    const { products } = await res.json()
-
-    if (!Array.isArray(products)) {
-      throw new Error(`Invalid catalog response from ${slug}`)
-    }
-
-    return {
-      at: Date.now(),
-      body: (await compress(JSON.stringify(products))).toString('base64')
-    }
-  },
-  ['shopify-catalog-page-v2'],
-  { revalidate: 300 }
-)
-
-const page = async (slug: string, n: number): Promise<Catalog> => {
-  const { at, body } = await cachedPage(slug, n)
-
-  return {
-    at,
-    items: JSON.parse(
-      (await decompress(Buffer.from(body, 'base64'))).toString()
-    )
-  }
-}
-
-/**
- * products.json only supports limit/page, so the whole catalog has to be
- * walked. Page 1 goes alone — most stores fit in it, and one request is the
- * floor — then the rest go in concurrent batches instead of single file, so a
- * 20-page catalog costs ~5 round-trips rather than 20.
- */
-const walk = async (slug: string): Promise<Catalog> => {
-  const items: IProduct[] = []
-  let oldest = Infinity
-
-  for (let at = 1; at <= MAX_PAGES;) {
-    const size = at === 1 ? 1 : Math.min(BATCH, MAX_PAGES - at + 1)
-    const pages = Array.from({ length: size }, (_, n) =>
-      page(slug, at + n).then(
-        catalog => ({ catalog, error: null }),
-        (error: unknown) => ({ catalog: null, error })
-      )
-    )
-
-    // Finish speculative requests/cache writes after the response, even if an
-    // earlier short page has already proved the complete catalog is here.
-    after(async () => {
-      await Promise.all(pages)
-    })
-    let complete = false
-
-    for (const pending of pages) {
-      const result = await pending
-
-      if (!result.catalog) {
-        throw result.error
-      }
-
-      oldest = Math.min(oldest, result.catalog.at)
-      items.push(...result.catalog.items)
-
-      if (result.catalog.items.length < PER_PAGE) {
-        complete = true
-        break
-      }
-    }
-
-    if (complete) {
-      break
-    }
-
-    at += size
-  }
-
-  // Vendor doubles as the store slug downstream (urls, cart links), and only
-  // sellable products are worth carrying. Concurrent products/facets requests
-  // join this walk and share its object references for metadata memoization.
-  return {
-    at: oldest,
-    items: items
-      .filter(i => i?.variants?.length)
-      .map(i => ({ ...i, vendor: slug }))
-  }
-}
-
-const cache = new Map<string, Catalog>()
-const inflight = new Map<string, Promise<IProduct[]>>()
-
-/** One walk per store at a time — concurrent misses join it, never repeat it. */
-const catalog = (slug: string): Promise<IProduct[]> => {
-  const hit = cache.get(slug)
-
-  // Reuse decoded catalogs on warm instances, but keep the oldest upstream
-  // page's timestamp: reading persistent cache must never restart the stock TTL.
-  if (hit && Date.now() - hit.at < TTL) {
-    return Promise.resolve(hit.items)
-  }
-
-  const going = inflight.get(slug)
-
-  if (going) {
-    return going
-  }
-
-  const next = walk(slug)
-    .then(snapshot => {
-      cache.delete(slug)
-      cache.set(slug, snapshot)
-
-      if (cache.size > 16) {
-        cache.delete(cache.keys().next().value!)
-      }
-
-      return snapshot.items
-    })
-    .finally(() => inflight.delete(slug))
-
-  inflight.set(slug, next)
-
-  return next
 }
 
 interface FacetSelection {
@@ -501,7 +331,26 @@ const facetsMatch = (selections: FacetSelection[]) => (i: IProduct) =>
 
 /** Every sellable product across the selected brands, narrowed by the search. */
 const merge = async (handles: string[], q: string): Promise<IProduct[]> => {
-  const all = (await Promise.all(handles.map(catalog))).flat()
+  const unique = [...new Set(handles.map(normalizeStoreId).filter(Boolean))]
+
+  if (!unique.length) {
+    return []
+  }
+
+  const settled = await Promise.allSettled(unique.map(fetchStoreCatalog))
+  const fulfilled = settled.filter(
+    (r): r is PromiseFulfilledResult<IProduct[]> => r.status === 'fulfilled'
+  )
+
+  if (!fulfilled.length) {
+    const firstErr = settled.find(
+      (r): r is PromiseRejectedResult => r.status === 'rejected'
+    )
+
+    throw firstErr?.reason ?? new Error('Could not load store catalogs')
+  }
+
+  const all = fulfilled.flatMap(r => r.value)
 
   return q.trim() ? all.filter(matches(q)) : all
 }
@@ -520,18 +369,27 @@ export const Query = {
     const handles: string[] = where.handle_IN ?? []
 
     if (ids.length && handles.length) {
-      const res = await Promise.all(
-        ids.map(id =>
-          fetcher<{ product?: IProduct }>(
-            shopify(handles[0], `products/${id}.json`),
-            { headers: HEADERS }
+      const storeId = normalizeStoreId(handles[0])
+
+      if (isShopifySlug(storeId)) {
+        const res = await Promise.all(
+          ids.map(id =>
+            fetcher<{ product?: IProduct }>(
+              shopifyUrl(storeId, `products/${id}.json`),
+              { headers: JSON_HEADERS }
+            )
           )
         )
-      )
 
-      return res.flatMap(({ product }) =>
-        product ? [{ ...product, vendor: handles[0] }] : []
-      )
+        return res.flatMap(({ product }) =>
+          product ? [{ ...product, vendor: storeId }] : []
+        )
+      }
+
+      const idSet = new Set(ids.map(String))
+      const items = await fetchStoreCatalog(storeId)
+
+      return items.filter(i => idSet.has(String(i.id)))
     }
 
     const { limit = 24, offset = 0, sort } = options
@@ -582,16 +440,33 @@ export const Query = {
 
 export const Product = {
   price: (i: IProduct) => i?.variants?.[0]?.price ?? i?.price,
-  url: (i: IProduct) =>
-    `https://${clean(i?.vendor)}.myshopify.com/products/${i?.handle}`,
+  url: (i: IProduct) => {
+    if (i?.url) {
+      return i.url
+    }
+
+    const vendor = i?.vendor ?? ''
+
+    return isShopifySlug(vendor)
+      ? `https://${clean(vendor)}.myshopify.com/products/${i?.handle}`
+      : `https://${vendor}`
+  },
   variants: (i: IProduct) =>
     (i?.variants ?? []).map(v => ({ ...v, product: i }))
 }
 
 export const Variant = {
   cartUrl: (v: any) => {
-    const host = v?.product ? clean(v.product.vendor) : v?.product_id
+    if (v?.cartUrl) {
+      return v.cartUrl
+    }
 
-    return host && v?.id ? `https://${host}.myshopify.com/cart/${v.id}:1` : null
+    const vendor = v?.product?.vendor ?? ''
+
+    if (vendor && isShopifySlug(vendor) && v?.id) {
+      return `https://${clean(vendor)}.myshopify.com/cart/${v.id}:1`
+    }
+
+    return v?.product?.url ?? null
   }
 }

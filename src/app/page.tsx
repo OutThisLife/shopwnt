@@ -297,8 +297,13 @@ export default function Index() {
   return (
     <div>
       <div className={GRID}>
-        {products.slice(0, view.limit).map(p => (
-          <Item key={`${p.vendor}-${p.id}`} {...p} sortField={sort.field} />
+        {products.slice(0, view.limit).map((p, index) => (
+          <Item
+            key={`${p.vendor}-${p.id}`}
+            {...p}
+            priority={index < 2}
+            sortField={sort.field}
+          />
         ))}
       </div>
 

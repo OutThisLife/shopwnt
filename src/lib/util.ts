@@ -66,18 +66,7 @@ export const isTyping = (): boolean => {
   )
 }
 
-/**
- * Reduce anything paste-shaped — a bare domain, or a full product URL with
- * query and hash — down to just the hostname.
- */
-export const storeHost = (raw: string): string =>
-  raw
-    .trim()
-    .replace(/^[a-z][a-z0-9+.-]*:\/\//i, '')
-    .replace(/^\/\//, '')
-    .split(/[/?#]/)[0]
-    .replace(/\.+$/, '')
-    .toLowerCase()
+export { storeHost } from './store-id'
 
 export const filterObj = <T = Record<string, unknown> | undefined>(
   obj: T,

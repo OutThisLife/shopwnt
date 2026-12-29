@@ -7,9 +7,9 @@ import {
   brandSlugsAtom,
   brandsReadyAtom,
   isTyping,
+  normalizeStoreId,
   paletteAtom,
-  searchAtom,
-  storeHost
+  searchAtom
 } from '~/lib'
 import { useAddBrand } from '~/lib/use-add-brand'
 import { cn } from '~/lib/utils'
@@ -31,11 +31,11 @@ function Palette({ onClose }: { onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
 
   const term = value.trim().toLowerCase()
-  const brands = brandsReady ? slugs.filter(b => b.includes(term)) : []
-  // The input doubles as the product search, so only offer to add a store when
-  // what's typed is domain-shaped — the same thing /api/verify insists on.
-  const host = storeHost(value)
-  const canAdd = host.includes('.')
+  const brands = brandsReady
+    ? slugs.filter(b => b.toLowerCase().includes(term))
+    : []
+  const target = normalizeStoreId(value)
+  const canAdd = target.includes('.')
   const hasList = brandsReady && (brands.length > 0 || canAdd)
 
   // Push into the atom debounced so the grid behind re-queries once per pause,
@@ -86,7 +86,7 @@ function Palette({ onClose }: { onClose: () => void }) {
           autoFocus
           className="text-base"
           onValueChange={setValue}
-          placeholder="Search products, or add a store…"
+          placeholder="Search products, or paste any store URL…"
           value={value}
           wrapperClassName={cn(
             'h-14 gap-3 px-4 [&>svg]:size-5',
@@ -105,9 +105,9 @@ function Palette({ onClose }: { onClose: () => void }) {
                 <CommandItem
                   disabled={adding}
                   onSelect={add}
-                  value={`add ${host}`}>
+                  value={`add ${target}`}>
                   <Plus className="text-muted-foreground" />
-                  <span className="truncate">Add “{host}”</span>
+                  <span className="truncate">Add “{target}”</span>
                 </CommandItem>
               )}
             </CommandGroup>
@@ -145,7 +145,7 @@ export function CommandPalette() {
     window.addEventListener('keydown', onKey)
 
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [setOpen])
 
   return open ? <Palette onClose={() => setOpen(false)} /> : null
 }

@@ -6,6 +6,7 @@ import { memo, useCallback, useEffect, useState } from 'react'
 import type { Product } from '~/../types'
 import {
   arrivedAt,
+  isShopifyCdnUrl,
   relTime,
   revisedAt,
   wasRevised,
@@ -24,7 +25,16 @@ import {
   type CarouselApi
 } from '../ui/carousel'
 
-type ItemProps = Partial<Product> & { sortField?: SortField }
+type ItemProps = Partial<Product> & {
+  sortField?: SortField
+  priority?: boolean
+}
+
+/** Only Shopify CDN URLs accept `?width=...`; leave other store image URLs intact. */
+const imageSrc = (src: string, width: number) =>
+  isShopifyCdnUrl(src)
+    ? `${src}${src.includes('?') ? '&' : '?'}width=${width}`
+    : src
 
 /** Frosted chip shared by everything that floats on the photo. */
 const CHIP = 'bg-background/70 backdrop-blur-md'
@@ -80,7 +90,11 @@ const sizesOf = (
 }
 
 /** Keep slide geometry, but don't download a wardrobe of hidden photos. */
-function ProductPhotos({ images, title }: Pick<Product, 'images' | 'title'>) {
+function ProductPhotos({
+  images,
+  title,
+  priority = false
+}: Pick<Product, 'images' | 'title'> & { priority?: boolean }) {
   const [api, setApi] = useState<CarouselApi>()
   const [loaded, setLoaded] = useState(() => new Set([0]))
   const multi = images.length > 1
@@ -116,6 +130,10 @@ function ProductPhotos({ images, title }: Pick<Product, 'images' | 'title'>) {
     }
   }, [api, warmPhotos])
 
+  if (!images.length) {
+    return <div className="bg-muted/60 size-full" />
+  }
+
   return (
     <Carousel
       className="size-full"
@@ -125,35 +143,50 @@ function ProductPhotos({ images, title }: Pick<Product, 'images' | 'title'>) {
       opts={{ loop: true, watchDrag: multi }}
       setApi={setApi}>
       <CarouselContent className="ml-0 h-full">
-        {images.map((img, index) => (
-          <CarouselItem className="pl-0" key={img.src}>
-            <div className="relative aspect-3/4 w-full overflow-hidden">
-              {loaded.has(index) && (
-                <div className="card-window absolute inset-0">
-                  <Image
-                    aria-hidden
-                    alt=""
-                    className="scale-110 object-cover opacity-[0.07] saturate-75"
-                    fill
-                    loading={index === 0 ? 'lazy' : 'eager'}
-                    sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-                    src={`${img.src}${img.src.includes('?') ? '&' : '?'}width=64`}
-                    unoptimized
-                  />
-                  <Image
-                    alt={title ?? ''}
-                    className="object-contain object-center"
-                    fill
-                    loading={index === 0 ? 'lazy' : 'eager'}
-                    sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-                    src={`${img.src}${img.src.includes('?') ? '&' : '?'}width=1200`}
-                    unoptimized
-                  />
-                </div>
-              )}
-            </div>
-          </CarouselItem>
-        ))}
+        {images.map((img, index) => {
+          const isLcpCandidate = priority && index === 0
+          const isHiddenSlide = index > 0
+
+          return (
+            <CarouselItem className="pl-0" key={img.src}>
+              <div className="relative aspect-3/4 w-full overflow-hidden">
+                {loaded.has(index) && (
+                  <div className="card-window absolute inset-0">
+                    <Image
+                      aria-hidden
+                      alt=""
+                      className="scale-110 object-cover opacity-[0.07] saturate-75"
+                      fetchPriority="low"
+                      fill
+                      loading="lazy"
+                      sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                      src={imageSrc(img.src, 64)}
+                      unoptimized
+                    />
+                    <Image
+                      alt={title ?? ''}
+                      className="object-contain object-center"
+                      fetchPriority={
+                        isLcpCandidate
+                          ? 'high'
+                          : isHiddenSlide
+                            ? 'low'
+                            : undefined
+                      }
+                      fill
+                      loading={
+                        isLcpCandidate || isHiddenSlide ? 'eager' : 'lazy'
+                      }
+                      sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                      src={imageSrc(img.src, 1200)}
+                      unoptimized
+                    />
+                  </div>
+                )}
+              </div>
+            </CarouselItem>
+          )
+        })}
       </CarouselContent>
 
       {multi && (
@@ -177,7 +210,8 @@ function Item({
   created_at,
   published_at,
   updated_at,
-  sortField = 'arrived'
+  sortField = 'arrived',
+  priority = false
 }: ItemProps) {
   const price = Number(listPrice)
   const { name: vendorName, resolving: resolvingVendor } = useBrandName(
@@ -198,7 +232,11 @@ function Item({
       <CardContent className="px-0">
         {/* Card is the photo — meta floats on it, no footer band. */}
         <div className="bg-muted/40 relative aspect-3/4 w-full">
-          <ProductPhotos images={images} title={title ?? ''} />
+          <ProductPhotos
+            images={images}
+            priority={priority}
+            title={title ?? ''}
+          />
 
           {/* pointer-events-none so carousel arrows still work; links opt back in. */}
           <div className="pointer-events-none absolute inset-0 z-10">
@@ -263,7 +301,11 @@ function Item({
                       // Cart permalink — cross-origin AJAX to a dozen Shopify
                       // stores isn't possible from here.
                       title={
-                        buyable ? `Add ${label} to cart` : `${label} — sold out`
+                        buyable
+                          ? /\/cart\/|add-to-cart=/i.test(href)
+                            ? `Add ${label} to cart`
+                            : `View ${label}`
+                          : `${label} — sold out`
                       }>
                       {label}
                     </a>
