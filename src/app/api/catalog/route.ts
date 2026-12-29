@@ -2,6 +2,8 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { isValidStoreId, normalizeStoreId } from '~/lib/store-id'
 import { fetchCompactStoreCatalog } from '~/server/adapters'
 
+export const maxDuration = 30
+
 const CACHE_HEADERS = {
   'Cache-Control': 'public, max-age=60, stale-while-revalidate=300',
   'Vercel-CDN-Cache-Control': 'public, s-maxage=300, stale-while-revalidate=3600'

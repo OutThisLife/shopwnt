@@ -11,7 +11,7 @@ import {
 
 const WC_PER_PAGE = 100
 const WC_MAX_PAGES = 15
-const WC_BATCH_SIZE = 5
+const WC_BATCH_SIZE = 3
 const WC_ENDPOINTS = [
   '/wp-json/wc/store/v1/products',
   '/wp-json/wc/store/products'
@@ -47,12 +47,18 @@ interface WcProduct {
   }[]
 }
 
+const safeCodePoint = (raw: string, radix: number, fallback: string): string => {
+  const cp = Number.parseInt(raw, radix)
+
+  return Number.isInteger(cp) && cp >= 0 && cp <= 0x10ffff
+    ? String.fromCodePoint(cp)
+    : fallback
+}
+
 const decodeEntities = (s: string): string =>
   s
-    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, h) =>
-      String.fromCharCode(Number.parseInt(h, 16))
-    )
+    .replace(/&#(\d+);/g, (m, n) => safeCodePoint(n, 10, m))
+    .replace(/&#x([0-9a-f]+);/gi, (m, h) => safeCodePoint(h, 16, m))
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
@@ -235,8 +241,8 @@ export const tryFetchWooCommerce = async (
           try {
             const res = await safeFetch(pageUrl(n), {
               headers: JSON_HEADERS,
-              timeoutMs: 10_000,
-              retries: 1
+              timeoutMs: 12_000,
+              retries: 2
             })
 
             if (!res.ok) {
