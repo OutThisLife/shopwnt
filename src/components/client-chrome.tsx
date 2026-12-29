@@ -5,13 +5,11 @@ import dynamic from 'next/dynamic'
 import { useEffect } from 'react'
 import { cartOpenAtom, isTyping } from '~/lib'
 
-import { FloatingCart } from './floating-cart'
+import { FloatingDock } from './floating-dock'
 
 const CommandPalette = dynamic(() => import('./command-palette'), {
   ssr: false
 })
-const Inspector = dynamic(() => import('./inspector'), { ssr: false })
-const CartDrawer = dynamic(() => import('./cart-drawer'), { ssr: false })
 
 export function ClientChrome() {
   const setCartOpen = useSetAtom(cartOpenAtom)
@@ -37,10 +35,8 @@ export function ClientChrome() {
 
   return (
     <>
-      <FloatingCart />
+      <FloatingDock />
       <CommandPalette />
-      <Inspector />
-      <CartDrawer />
     </>
   )
 }
