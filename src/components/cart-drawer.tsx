@@ -298,11 +298,24 @@ function StoreGroupCard({
     }
   }
 
+  const storeCartHref =
+    group.storeKind === 'shopify'
+      ? shopifyCartPageUrl ?? `${group.storeOrigin.replace(/\/+$/, '')}/cart`
+      : `${group.storeOrigin.replace(/\/+$/, '')}/cart`
+
   return (
     <section className="rounded-xl border p-3.5">
       <div className="flex items-center justify-between gap-2 pb-2">
         <div className="min-w-0">
-          <h3 className="truncate text-sm font-semibold">{group.storeName}</h3>
+          <a
+            className="hover:text-primary inline-flex max-w-full items-center gap-1 text-sm font-semibold hover:underline"
+            href={storeCartHref}
+            rel="noopener noreferrer"
+            target="_blank"
+            title={`Open ${group.storeName} cart`}>
+            <span className="truncate">{group.storeName}</span>
+            <ExternalLink className="size-3 shrink-0 opacity-50" />
+          </a>
           <p className="text-muted-foreground text-xs tabular-nums">
             {group.itemCount} {group.itemCount === 1 ? 'item' : 'items'} ·{' '}
             {formatMoney(liveSubtotal, group.currency)}
@@ -330,39 +343,35 @@ function StoreGroupCard({
 
       <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t pt-3">
         {group.storeKind === 'shopify' ? (
-          shopifyCheckoutUrl ? (
+          shopifyCartPageUrl && shopifyCheckoutUrl ? (
             <>
               <Button asChild className="h-8 flex-1 text-xs" size="sm">
                 <a
-                  href={shopifyCheckoutUrl}
+                  href={shopifyCartPageUrl}
                   rel="noopener noreferrer"
                   target="_blank">
-                  Checkout on {group.storeName}
+                  Open {group.storeName} cart
                   <ExternalLink className="size-3" />
                 </a>
               </Button>
 
-              {shopifyCartPageUrl && (
-                <Button
-                  asChild
-                  className="h-8 px-2.5 text-xs"
-                  size="sm"
-                  variant="outline">
-                  <a
-                    href={shopifyCartPageUrl}
-                    rel="noopener noreferrer"
-                    target="_blank">
-                    Cart page
-                  </a>
-                </Button>
-              )}
+              <Button
+                asChild
+                className="h-8 px-2.5 text-xs"
+                size="sm"
+                variant="outline">
+                <a
+                  href={shopifyCheckoutUrl}
+                  rel="noopener noreferrer"
+                  target="_blank">
+                  Checkout
+                </a>
+              </Button>
 
               <Button
-                aria-label={`Copy ${group.storeName} checkout link`}
+                aria-label={`Copy ${group.storeName} cart link`}
                 className="size-8"
-                onClick={() =>
-                  copyText(shopifyCheckoutUrl, 'Checkout link copied')
-                }
+                onClick={() => copyText(shopifyCartPageUrl, 'Cart link copied')}
                 size="icon"
                 variant="outline">
                 {copied ? (
@@ -378,30 +387,15 @@ function StoreGroupCard({
             </Button>
           )
         ) : group.storeKind === 'woocommerce' ? (
-          <Button
-            className="h-8 flex-1 text-xs"
-            onClick={() =>
-              copyText(formatShoppingListText(group), 'Shopping list copied')
-            }
-            size="sm"
-            variant="outline">
-            {copied ? (
-              <Check className="text-success size-3.5" />
-            ) : (
-              <Copy className="size-3.5" />
-            )}
-            Copy shopping list
-          </Button>
-        ) : (
           <>
-            <Button
-              className="h-8 flex-1 text-xs"
-              disabled={!buyableItems.length}
-              onClick={openAllItems}
-              size="sm">
-              Open {buyableItems.length}{' '}
-              {buyableItems.length === 1 ? 'item' : 'items'}
-              <ExternalLink className="size-3" />
+            <Button asChild className="h-8 flex-1 text-xs" size="sm">
+              <a
+                href={storeCartHref}
+                rel="noopener noreferrer"
+                target="_blank">
+                Open {group.storeName} cart
+                <ExternalLink className="size-3" />
+              </a>
             </Button>
 
             <Button
@@ -417,6 +411,46 @@ function StoreGroupCard({
                 <Copy className="size-3.5" />
               )}
               Copy list
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button
+              className="h-8 flex-1 text-xs"
+              disabled={!buyableItems.length}
+              onClick={openAllItems}
+              size="sm">
+              Open {buyableItems.length}{' '}
+              {buyableItems.length === 1 ? 'item' : 'items'}
+              <ExternalLink className="size-3" />
+            </Button>
+
+            <Button
+              asChild
+              className="h-8 px-2.5 text-xs"
+              size="sm"
+              variant="outline">
+              <a
+                href={storeCartHref}
+                rel="noopener noreferrer"
+                target="_blank">
+                Store cart
+              </a>
+            </Button>
+
+            <Button
+              aria-label="Copy shopping list"
+              className="size-8"
+              onClick={() =>
+                copyText(formatShoppingListText(group), 'Shopping list copied')
+              }
+              size="icon"
+              variant="outline">
+              {copied ? (
+                <Check className="text-success size-3.5" />
+              ) : (
+                <Copy className="size-3.5" />
+              )}
             </Button>
           </>
         )}
@@ -589,7 +623,9 @@ export function CartDrawer() {
         group: g,
         url:
           g.storeKind === 'shopify'
-            ? buildShopifyCheckoutUrl(g.storeOrigin, buyable)
+            ? buildShopifyCheckoutUrl(g.storeOrigin, buyable, {
+                storefrontPage: true
+              })
             : null
       }
     })
@@ -690,16 +726,16 @@ export function CartDrawer() {
                   }
                   if (blocked > 0) {
                     toast.warning(
-                      `Browser blocked ${blocked} checkout ${blocked === 1 ? 'tab' : 'tabs'}`,
+                      `Browser blocked ${blocked} cart ${blocked === 1 ? 'tab' : 'tabs'}`,
                       {
                         description:
-                          'Use the per-store Checkout buttons above to open each store.'
+                          'Use the per-store Open cart buttons above to open each store.'
                       }
                     )
                   }
                 }}
                 size="sm">
-                Checkout all {shopifyGroupsWithUrls.length} Shopify stores
+                Open all {shopifyGroupsWithUrls.length} Shopify carts
                 <ExternalLink className="size-3.5" />
               </Button>
             )}

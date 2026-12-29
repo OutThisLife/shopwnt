@@ -1,6 +1,6 @@
 'use client'
 
-import { useQuery } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { useAtomValue, useSetAtom } from 'jotai'
 import {
   Check,
@@ -14,6 +14,7 @@ import { memo, useCallback, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import {
   addToCartAtom,
+  cartItemsAtom,
   cartOpenAtom,
   cartQtyByKeyAtom,
   formatMoney,
@@ -249,8 +250,10 @@ function ProductPhotos({
 }
 
 /**
- * Anchored quick-add popover for stores without catalog-level sizes
- * (O-Mighty, Universal) — fetches real live sizes via `/api/inspect` on demand.
+ * Quick-add for stores without catalog-level sizes (O-Mighty, Universal).
+ * Fetches live sizes via `/api/inspect` on click:
+ * - If 0 or 1 available size (e.g. O/S, One Size, Default), adds immediately with zero popover.
+ * - Only opens the size picker popover when 2+ available sizes exist.
  */
 function InspectQuickAdd({
   product,
@@ -264,28 +267,30 @@ function InspectQuickAdd({
   storeOrigin: string
 }) {
   const [open, setOpen] = useState(false)
+  const [checking, setChecking] = useState(false)
+  const [liveVariants, setLiveVariants] = useState<
+    InspectResult['variants'] | null
+  >(null)
   const addToCart = useSetAtom(addToCartAtom)
   const setCartOpen = useSetAtom(cartOpenAtom)
+  const cartItems = useAtomValue(cartItemsAtom)
+  const queryClient = useQueryClient()
 
-  const { data, isPending, isError } = useQuery<InspectResult>({
-    queryKey: ['inspect', product.url],
-    enabled: open,
-    staleTime: 5 * 60_000,
-    retry: 1,
-    queryFn: async () => {
-      const res = await fetch(
-        `/api/inspect?u=${encodeURIComponent(product.url)}`
-      )
-      const json = await res.json()
-      if (!res.ok) {
-        throw new Error(json?.error ?? 'Could not load sizes')
-      }
-      return json as InspectResult
-    }
-  })
+  const inBagQty = useMemo(
+    () =>
+      cartItems
+        .filter(
+          i => i.storeId === product.storeId && i.productId === product.id
+        )
+        .reduce((sum, i) => sum + i.qty, 0),
+    [cartItems, product.storeId, product.id]
+  )
 
-  const pickSize = (v: InspectResult['variants'][number]) => {
-    const variants = (data?.variants ?? []).map(item => ({
+  const addPickedVariant = (
+    v: InspectResult['variants'][number],
+    all: InspectResult['variants']
+  ) => {
+    const variants = all.map(item => ({
       id: String(item.id),
       label: item.title,
       priceCents: item.price > 0 ? item.price : product.priceCents,
@@ -312,7 +317,11 @@ function InspectQuickAdd({
     })
 
     setOpen(false)
-    toast.success(`Added ${v.title} to bag`, {
+    const labelPart =
+      v.title && v.title !== 'Default' && v.title !== 'Default Title'
+        ? ` (${v.title})`
+        : ''
+    toast.success(`Added to bag${labelPart}`, {
       description: product.title,
       action: {
         label: 'View bag',
@@ -334,7 +343,7 @@ function InspectQuickAdd({
       url: product.url,
       image: product.images[0] ?? '',
       variantId: v?.id ?? `${product.id}-default`,
-      sizeLabel: 'Default',
+      sizeLabel: 'One Size',
       priceCents: product.priceCents,
       currency: product.currency,
       cartUrl: v?.cartUrl ?? product.url
@@ -347,6 +356,52 @@ function InspectQuickAdd({
         onClick: () => setCartOpen(true)
       }
     })
+  }
+
+  const handleTriggerClick = async () => {
+    if (checking) return
+    if (open) {
+      setOpen(false)
+      return
+    }
+
+    setChecking(true)
+    try {
+      const data = await queryClient.fetchQuery<InspectResult>({
+        queryKey: ['inspect', product.url],
+        staleTime: 5 * 60_000,
+        queryFn: async () => {
+          const res = await fetch(
+            `/api/inspect?u=${encodeURIComponent(product.url)}`
+          )
+          const json = await res.json()
+          if (!res.ok) {
+            throw new Error(json?.error ?? 'Could not load sizes')
+          }
+          return json as InspectResult
+        }
+      })
+
+      const variants = data.variants ?? []
+      const available = variants.filter(v => v.available)
+
+      if (variants.length === 0) {
+        addDefault()
+      } else if (available.length === 0) {
+        toast.error('Sold out', { description: product.title })
+      } else if (available.length === 1) {
+        // Single size / O/S / One Size -> add automatically with zero popover!
+        addPickedVariant(available[0], variants)
+      } else {
+        setLiveVariants(variants)
+        setOpen(true)
+      }
+    } catch {
+      // Fallback: auto-add default item so the user is never blocked by inspect errors.
+      addDefault()
+    } finally {
+      setChecking(false)
+    }
   }
 
   if (!product.available) {
@@ -363,12 +418,33 @@ function InspectQuickAdd({
         <button
           className={cn(
             PILL,
-            'hover:border-primary hover:text-primary pointer-events-auto gap-1'
+            inBagQty > 0
+              ? 'border-primary bg-primary/15 text-primary pointer-events-auto gap-1'
+              : 'hover:border-primary hover:text-primary pointer-events-auto gap-1'
           )}
-          title="Pick size & add to bag"
+          disabled={checking}
+          onClick={e => {
+            e.preventDefault()
+            void handleTriggerClick()
+          }}
+          title="Add to bag"
           type="button">
-          <Plus className="size-3" />
-          <span>Add</span>
+          {checking ? (
+            <Loader />
+          ) : inBagQty > 0 ? (
+            <Check className="size-3" />
+          ) : (
+            <Plus className="size-3" />
+          )}
+          <span>
+            {checking
+              ? 'Adding…'
+              : inBagQty > 0
+                ? inBagQty > 1
+                  ? `In bag ×${inBagQty}`
+                  : 'In bag'
+                : 'Add'}
+          </span>
         </button>
       </PopoverTrigger>
 
@@ -381,42 +457,23 @@ function InspectQuickAdd({
           Select size
         </p>
 
-        {isPending ? (
-          <div className="text-muted-foreground flex items-center gap-2 py-2 text-xs">
-            <Loader />
-            <span>Checking live sizes…</span>
-          </div>
-        ) : isError || !data?.variants?.length ? (
-          <div className="flex flex-col gap-2">
-            <p className="text-muted-foreground text-xs">
-              Live sizes unavailable for this item.
-            </p>
+        <div className="flex flex-wrap gap-1.5">
+          {(liveVariants ?? []).map(v => (
             <button
-              className="bg-primary text-primary-foreground hover:bg-primary/90 h-7 rounded-md px-2.5 text-xs font-medium"
-              onClick={addDefault}
+              className={cn(
+                'h-7 min-w-8 rounded-md border px-2 text-xs font-medium transition-colors',
+                v.available
+                  ? 'border-border hover:border-primary hover:bg-primary/10 hover:text-primary'
+                  : 'text-muted-foreground border-border/50 line-through opacity-50'
+              )}
+              disabled={!v.available}
+              key={v.id}
+              onClick={() => addPickedVariant(v, liveVariants ?? [])}
               type="button">
-              Add to bag anyway
+              {v.title}
             </button>
-          </div>
-        ) : (
-          <div className="flex flex-wrap gap-1.5">
-            {data.variants.map(v => (
-              <button
-                className={cn(
-                  'h-7 min-w-8 rounded-md border px-2 text-xs font-medium transition-colors',
-                  v.available
-                    ? 'border-border hover:border-primary hover:bg-primary/10 hover:text-primary'
-                    : 'text-muted-foreground border-border/50 line-through opacity-50'
-                )}
-                disabled={!v.available}
-                key={v.id}
-                onClick={() => pickSize(v)}
-                type="button">
-                {v.title}
-              </button>
-            ))}
-          </div>
-        )}
+          ))}
+        </div>
       </PopoverContent>
     </Popover>
   )
@@ -711,7 +768,7 @@ function Item({
               </div>
 
               <div className="flex min-h-6 flex-wrap gap-1.5">
-                {product.sizesKnown ? (
+                {product.sizesKnown && sizePills.length > 0 ? (
                   sizePills.map(v => {
                     const qty =
                       cartQtyByKey.get(

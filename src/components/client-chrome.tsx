@@ -5,6 +5,8 @@ import dynamic from 'next/dynamic'
 import { useEffect } from 'react'
 import { cartOpenAtom, isTyping } from '~/lib'
 
+import { FloatingCart } from './floating-cart'
+
 const CommandPalette = dynamic(() => import('./command-palette'), {
   ssr: false
 })
@@ -35,6 +37,7 @@ export function ClientChrome() {
 
   return (
     <>
+      <FloatingCart />
       <CommandPalette />
       <Inspector />
       <CartDrawer />

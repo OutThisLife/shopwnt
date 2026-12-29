@@ -5,7 +5,6 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { paletteAtom } from '~/lib'
 import { cn } from '~/lib/utils'
 import { BrandFilter } from '../brand-filter'
-import { CartButton } from '../cart-button'
 import { FacetFilter } from '../facet-filter'
 import { LoadStatus } from '../load-status'
 import { SearchTag } from '../search-tag'
@@ -41,7 +40,6 @@ export default function Toolbar() {
         <SortSelect className={CONTROL} />
         <FacetFilter className={CONTROL} />
         <BrandFilter className={CONTROL} />
-        <CartButton className={CONTROL} />
         <LoadStatus className="mr-1.5 ml-0.5" />
       </div>
     </header>
