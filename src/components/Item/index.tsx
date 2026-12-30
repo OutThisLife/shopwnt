@@ -18,6 +18,7 @@ import {
   cartOpenAtom,
   cartQtyByKeyAtom,
   formatMoney,
+  inspectQuery,
   isShopifyCdnUrl,
   makeCartKey,
   relTime,
@@ -372,20 +373,7 @@ function InspectQuickAdd({
 
     setChecking(true)
     try {
-      const data = await queryClient.fetchQuery<InspectResult>({
-        queryKey: ['inspect', product.url],
-        staleTime: 5 * 60_000,
-        queryFn: async () => {
-          const res = await fetch(
-            `/api/inspect?u=${encodeURIComponent(product.url)}`
-          )
-          const json = await res.json()
-          if (!res.ok) {
-            throw new Error(json?.error ?? 'Could not load sizes')
-          }
-          return json as InspectResult
-        }
-      })
+      const data = await queryClient.fetchQuery(inspectQuery(product.url))
 
       const variants = data.variants ?? []
       const available = variants.filter(v => v.available)

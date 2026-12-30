@@ -24,5 +24,6 @@ export const getQueryClient = (): QueryClient => {
 export * from './atoms'
 export * from './cart-atoms'
 export * from './catalog-types'
+export * from './inspect'
 export * from './store-id'
 export * from './util'
