@@ -1,6 +1,10 @@
 'use client'
 
-import { useQueries, useQueryClient } from '@tanstack/react-query'
+import {
+  useQueries,
+  useQueryClient,
+  type QueryClient
+} from '@tanstack/react-query'
 import { useSetAtom } from 'jotai'
 import { useEffect, useMemo, useRef } from 'react'
 import { storeNamesAtom } from './atoms'
@@ -28,11 +32,9 @@ const fetchCatalogWithSWR = async (
     signal
   })
 
-  if (res.status === 304 && cached) {
-    return { ...cached, fetchedAt: Date.now() }
-  }
+  const unchanged = res.status === 304 ? cached : undefined
 
-  if (!res.ok) {
+  if (!unchanged && !res.ok) {
     if (cached) return cached
     const err = (await res.json().catch(() => null)) as {
       error?: string
@@ -40,10 +42,27 @@ const fetchCatalogWithSWR = async (
     throw new Error(err?.error ?? `Failed to load ${storeId} (${res.status})`)
   }
 
-  const fresh = (await res.json()) as StoreCatalog
+  const fresh: StoreCatalog = unchanged
+    ? { ...unchanged, fetchedAt: Date.now() }
+    : await res.json()
   void setCachedCatalog(fresh).then(() => pruneCachedCatalogs(32))
   return fresh
 }
+
+export const catalogQuery = (queryClient: QueryClient, storeId: string) => ({
+  queryKey: ['catalog', storeId] as const,
+  staleTime: CATALOG_STALE_MS,
+  gcTime: 30 * 60_000,
+  retry: 1,
+  queryFn: ({ signal }: { signal: AbortSignal }) => {
+    const current = queryClient.getQueryData<StoreCatalog>(['catalog', storeId])
+    return fetchCatalogWithSWR(
+      storeId,
+      current?.partial ? undefined : current,
+      signal
+    )
+  }
+})
 
 /**
  * Loads per-store compact catalogs in parallel with:
@@ -115,25 +134,12 @@ export function useStoreCatalogs(
       const seed = initialById.get(storeId)
       const isPartial = !!seed?.partial
       return {
-        queryKey: ['catalog', storeId] as const,
-        staleTime: CATALOG_STALE_MS,
-        gcTime: 30 * 60_000,
-        retry: 1,
+        ...catalogQuery(queryClient, storeId),
+        refetchOnWindowFocus: true,
         initialData: seed,
         // Partial SSR previews start stale (0) so React Query immediately upgrades
         // to the full catalog via IDB/CDN while keeping first paint instant.
-        initialDataUpdatedAt: isPartial ? 0 : seed?.fetchedAt,
-        queryFn: ({ signal }: { signal: AbortSignal }) => {
-          const current = queryClient.getQueryData<StoreCatalog>([
-            'catalog',
-            storeId
-          ])
-          return fetchCatalogWithSWR(
-            storeId,
-            current?.partial ? undefined : current,
-            signal
-          )
-        }
+        initialDataUpdatedAt: isPartial ? 0 : seed?.fetchedAt
       }
     })
   })
