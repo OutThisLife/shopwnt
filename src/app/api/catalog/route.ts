@@ -1,13 +1,19 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { isValidStoreId, normalizeStoreId } from '~/lib/store-id'
-import { fetchCompactStoreCatalog } from '~/server/adapters'
+import { CATALOG_TTL_MS, fetchCompactStoreCatalog } from '~/server/adapters'
 
 export const maxDuration = 30
 
 const CACHE_HEADERS = {
-  'Cache-Control': 'public, max-age=60, stale-while-revalidate=300',
-  'Vercel-CDN-Cache-Control': 'public, s-maxage=300, stale-while-revalidate=3600'
+  'Cache-Control': 'public, max-age=60, stale-while-revalidate=60',
+  'Vercel-CDN-Cache-Control': 'public, s-maxage=300, stale-while-revalidate=60'
 } as const
+
+/** Next hands back an expired catalog while it refreshes; don't cache that copy. */
+const cacheHeaders = (fetchedAt: number): Record<string, string> =>
+  Date.now() - fetchedAt > CATALOG_TTL_MS
+    ? { 'Cache-Control': 'no-store' }
+    : CACHE_HEADERS
 
 const stripWeak = (tag: string): string =>
   tag.trim().replace(/^W\//i, '').trim()
@@ -40,7 +46,7 @@ export async function GET(req: NextRequest) {
       return new NextResponse(null, {
         status: 304,
         headers: {
-          ...CACHE_HEADERS,
+          ...cacheHeaders(catalog.fetchedAt),
           ETag: catalog.etag
         }
       })
@@ -49,7 +55,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(catalog, {
       status: 200,
       headers: {
-        ...CACHE_HEADERS,
+        ...cacheHeaders(catalog.fetchedAt),
         ETag: catalog.etag
       }
     })

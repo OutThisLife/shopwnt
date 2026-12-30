@@ -211,25 +211,16 @@ const normalizeSingleProduct = (
   }
 }
 
-export const buildCatalogEtag = (
-  store: StoreMeta,
-  fetchedAt: number,
-  items: CompactProduct[]
-): string => {
-  const hash = createHash('sha256')
-  hash.update(`${store.id}|${store.name}|${store.kind}|${fetchedAt}|${items.length}`)
-  for (let i = 0; i < items.length; i++) {
-    const it = items[i]
-    let availMask = 0
-    for (let j = 0; j < it.variants.length; j++) {
-      if (it.variants[j].available) availMask = (availMask + (j + 1) * 31) | 0
-    }
-    hash.update(
-      `|${it.id}:${it.priceCents}:${it.available ? 1 : 0}:${it.revisedSec}:${it.variants.length}:${availMask}`
+/** Skips `revisedSec`: Shopify stamps `updated_at` with the request time. */
+const buildCatalogEtag = (store: StoreMeta, items: CompactProduct[]): string =>
+  `"${createHash('sha256')
+    .update(
+      JSON.stringify([store, items], (key, value) =>
+        key === 'revisedSec' ? undefined : value
+      )
     )
-  }
-  return `"${hash.digest('base64url').slice(0, 18)}"`
-}
+    .digest('base64url')
+    .slice(0, 18)}"`
 
 export const normalizeCatalog = async (
   rawProducts: Product[],
@@ -243,7 +234,7 @@ export const normalizeCatalog = async (
   }
 
   const enriched = await enrichUntypedProducts(store.id, compact)
-  const etag = buildCatalogEtag(store, fetchedAt, enriched)
+  const etag = buildCatalogEtag(store, enriched)
 
   return {
     store,

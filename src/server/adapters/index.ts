@@ -41,7 +41,7 @@ import {
 } from './types'
 import { extractSiteName, fetchUniversalCatalog } from './universal'
 
-const TTL = 5 * 60_000
+export const CATALOG_TTL_MS = 5 * 60_000
 const compress = promisify(gzip)
 const decompress = promisify(gunzip)
 
@@ -207,7 +207,7 @@ export const fetchStoreCatalog = (rawId: string): Promise<IProduct[]> => {
   const hit = memCache.get(storeId)
   const now = Date.now()
 
-  if (hit && (now - hit.at < TTL || now - hit.cachedAt < SWR_FLOOR_MS)) {
+  if (hit && (now - hit.at < CATALOG_TTL_MS || now - hit.cachedAt < SWR_FLOOR_MS)) {
     return Promise.resolve(hit.items)
   }
 
@@ -278,7 +278,7 @@ export const fetchCompactStoreCatalog = (rawId: string): Promise<StoreCatalog> =
 
   if (
     hit &&
-    (now - hit.catalog.fetchedAt < TTL || now - hit.cachedAt < SWR_FLOOR_MS)
+    (now - hit.catalog.fetchedAt < CATALOG_TTL_MS || now - hit.cachedAt < SWR_FLOOR_MS)
   ) {
     return Promise.resolve(hit.catalog)
   }
