@@ -1,6 +1,6 @@
 'use client'
 
-import { useQueryClient } from '@tanstack/react-query'
+import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import {
   Check,
@@ -28,17 +28,19 @@ import {
   changeCartSizeAtom,
   clearCartAllAtom,
   clearCartStoreAtom,
+  fetchInspect,
   formatMoney,
   formatShoppingListText,
+  inspectQuery,
   normalizeStoreId,
   removeCartItemAtom,
   setCartQtyAtom,
   storeDisplayLabel,
   type CartItem,
   type CartStoreGroup,
-  type StoreCatalog,
   type StoreKind
 } from '~/lib'
+import { catalogQuery } from '~/lib/use-catalogs'
 import { cn } from '~/lib/utils'
 import type { InspectResult, InspectVariant } from '~/pages/api/inspect'
 import { Button } from './ui/button'
@@ -58,6 +60,75 @@ const inferInspectStoreKind = (result: InspectResult): StoreKind => {
     return 'shopify'
   }
   return 'universal'
+}
+
+/** Editing the bag reuses a check this recent; stores rate-limit hard. */
+const LIVE_STALE_MS = 15_000
+
+const checkProductPage = async (
+  queryClient: QueryClient,
+  item: CartItem
+): Promise<LiveItemStatus | null> => {
+  const result = await queryClient.fetchQuery({
+    ...inspectQuery(item.url),
+    retry: false,
+    staleTime: LIVE_STALE_MS
+  })
+  const { variants } = result
+  const byId = variants.find(v => String(v.id) === item.variantId)
+  const size = item.sizeLabel.trim().toLowerCase()
+
+  // Shopify ids are exact; scraped pages number their variants by position.
+  const matched =
+    item.storeKind === 'shopify'
+      ? byId
+      : (variants.find(v => v.title.trim().toLowerCase() === size) ??
+        byId ??
+        (['', 'default', 'one size'].includes(size) ? variants[0] : undefined))
+
+  if (matched) {
+    return {
+      available: matched.available,
+      livePriceCents: matched.price > 0 ? matched.price : item.priceCents
+    }
+  }
+
+  // A Shopify store read through the scraper has no ids to match on.
+  return inferInspectStoreKind(result) === 'universal' &&
+    item.storeKind === 'shopify'
+    ? null
+    : { available: false, livePriceCents: null }
+}
+
+const checkCatalog = async (
+  queryClient: QueryClient,
+  item: CartItem
+): Promise<LiveItemStatus | null> => {
+  const catalog = await queryClient.fetchQuery({
+    ...catalogQuery(queryClient, item.storeId),
+    staleTime: LIVE_STALE_MS
+  })
+  const prod = catalog.items.find(p => p.id === item.productId)
+  const live = prod?.variants.find(v => v.id === item.variantId) ?? prod
+
+  return live
+    ? { available: live.available, livePriceCents: live.priceCents }
+    : null
+}
+
+/** Current stock and price, or null when the store can't be reached. */
+const checkItem = async (
+  queryClient: QueryClient,
+  item: CartItem
+): Promise<LiveItemStatus | null> => {
+  const scraped = item.storeKind === 'omighty' || item.storeKind === 'universal'
+
+  if (scraped || item.storeKind === 'shopify') {
+    const status = await checkProductPage(queryClient, item).catch(() => null)
+    if (status || scraped) return status
+  }
+
+  return checkCatalog(queryClient, item).catch(() => null)
 }
 
 function CartItemRow({
@@ -680,114 +751,16 @@ export function FloatingDock() {
     setChecking(true)
 
     const validate = async () => {
-      const next: Record<string, LiveItemStatus> = {}
-      const storeIds = [...new Set(currentItems.map(i => i.storeId))]
-      const catalogByStore = new Map<string, StoreCatalog>()
-
       await Promise.all(
-        storeIds.map(async storeId => {
-          const cached = queryClient.getQueryData<StoreCatalog>([
-            'catalog',
-            storeId
-          ])
-          if (cached && !cached.partial) {
-            catalogByStore.set(storeId, cached)
-            return
-          }
-          try {
-            const res = await fetch(
-              `/api/catalog?id=${encodeURIComponent(storeId)}`
-            )
-            if (res.ok) {
-              const data = (await res.json()) as StoreCatalog
-              catalogByStore.set(storeId, data)
-            }
-          } catch {
-            // Keep existing cart data when offline.
+        currentItems.map(async item => {
+          const status = await checkItem(queryClient, item)
+          if (status && !cancelled) {
+            setStatuses(prev => ({ ...prev, [item.key]: status }))
           }
         })
       )
 
-      const inspectPromises: Promise<void>[] = []
-
-      for (const item of currentItems) {
-        const cat = catalogByStore.get(item.storeId)
-        const prod = cat?.items.find(p => p.id === item.productId)
-
-        if (
-          prod &&
-          item.storeKind !== 'omighty' &&
-          item.storeKind !== 'universal'
-        ) {
-          const variant = prod.variants.find(v => v.id === item.variantId)
-          if (variant) {
-            next[item.key] = {
-              available: variant.available,
-              livePriceCents: variant.priceCents
-            }
-            continue
-          }
-          next[item.key] = {
-            available: prod.available,
-            livePriceCents: prod.priceCents
-          }
-          continue
-        }
-
-        if (item.storeKind === 'omighty' || item.storeKind === 'universal') {
-          inspectPromises.push(
-            (async () => {
-              try {
-                const res = await fetch(
-                  `/api/inspect?u=${encodeURIComponent(item.url)}`
-                )
-                if (!res.ok) return
-                const data = (await res.json()) as InspectResult
-                const isDefaultSize =
-                  !item.sizeLabel ||
-                  item.sizeLabel.toLowerCase() === 'default' ||
-                  item.sizeLabel.toLowerCase() === 'one size'
-
-                const matched =
-                  data.variants.find(
-                    v =>
-                      v.title.trim().toLowerCase() ===
-                      item.sizeLabel.trim().toLowerCase()
-                  ) ??
-                  data.variants.find(v => String(v.id) === item.variantId) ??
-                  (isDefaultSize ? data.variants[0] : undefined)
-
-                if (matched) {
-                  next[item.key] = {
-                    available: matched.available,
-                    livePriceCents:
-                      matched.price > 0 ? matched.price : item.priceCents
-                  }
-                } else {
-                  next[item.key] = {
-                    available: false,
-                    livePriceCents: null
-                  }
-                }
-              } catch {
-                // Non-blocking
-              }
-            })()
-          )
-        } else if (prod) {
-          next[item.key] = {
-            available: prod.available,
-            livePriceCents: prod.priceCents
-          }
-        }
-      }
-
-      await Promise.all(inspectPromises)
-
-      if (!cancelled) {
-        setStatuses(next)
-        setChecking(false)
-      }
+      if (!cancelled) setChecking(false)
     }
 
     void validate()
@@ -865,14 +838,7 @@ export function FloatingDock() {
     setResult(null)
 
     try {
-      const res = await fetch(
-        `/api/inspect?u=${encodeURIComponent(url.trim())}`
-      )
-      const json = await res.json()
-      if (!res.ok) {
-        throw new Error(json?.error ?? 'Something went wrong.')
-      }
-      setResult(json as InspectResult)
+      setResult(await fetchInspect(url.trim()))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong.')
     } finally {
