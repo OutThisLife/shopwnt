@@ -9,8 +9,7 @@ import {
   cartGroupsAtom,
   cartItemsAtom,
   changeCartSizeAtom,
-  clearCartAllAtom,
-  clearCartStoreAtom,
+  removeCartItemsAtom,
   formatShoppingListText,
   groupCartItems,
   setCartQtyAtom,
@@ -178,16 +177,11 @@ describe('cart Jotai actions', () => {
     store.set(setCartQtyAtom, { key: 'galaxies13x::50::5002', qty: 1 })
     expect(store.get(cartCountAtom)).toBe(1)
 
-    store.set(clearCartStoreAtom, 'galaxies13x')
-    expect(store.get(cartCountAtom)).toBe(0)
-
-    store.set(addToCartAtom, {
-      ...base,
-      variantId: '5002',
-      sizeLabel: 'S',
-      cartUrl: 'https://galaxies13x.myshopify.com/cart/5002:1'
-    })
-    store.set(clearCartAllAtom)
+    const before = store.get(cartItemsAtom)
+    const undo = store.set(removeCartItemsAtom, before.map(i => i.key))
     expect(store.get(cartItemsAtom)).toEqual([])
+
+    undo()
+    expect(store.get(cartItemsAtom)).toEqual(before)
   })
 })

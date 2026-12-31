@@ -264,7 +264,8 @@ const handler = async (
   }
 
   return res.status(502).json({
-    error: "Couldn't read variants from that product URL."
+    error:
+      "Couldn't find sizes at that link. Check that it opens a product page, then try again."
   })
 }
 

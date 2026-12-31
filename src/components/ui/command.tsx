@@ -12,10 +12,7 @@ function Command({
   return (
     <CommandPrimitive
       className={cn(
-        // Transparent by default: when this sits inside a `glass` surface the
-        // pane behind it is the background, and a second opaque layer here
-        // would blank out the frost. Radius is inherited so the corners always
-        // follow whatever wraps it instead of guessing at rounded-md.
+        // Surface and radius come from whatever wraps it.
         'text-popover-foreground flex h-full w-full flex-col overflow-hidden rounded-[inherit] bg-transparent',
         className
       )}

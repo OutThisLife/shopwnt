@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next'
-import { Inter } from 'next/font/google'
+import { Geist } from 'next/font/google'
 import { Suspense, type ReactNode } from 'react'
 import { Toolbar } from '~/components'
 import { BrandHealthcheck } from '~/components/brand-health'
@@ -11,12 +11,11 @@ import { cn } from '~/lib/utils'
 import './globals.css'
 import Providers from './providers'
 
-const sans = Inter({
+const sans = Geist({
   subsets: ['latin'],
   variable: '--font-app-sans',
   display: 'swap'
 })
-
 export const metadata: Metadata = {
   title: {
     default: 'shopwnt',
@@ -53,9 +52,7 @@ export default function RootLayout({ children }: { children?: ReactNode }) {
 
           <Toolbar />
 
-          <main className="mx-auto w-full max-w-5xl px-4 pt-[calc(var(--bar-inset)*2+var(--bar-height))] pb-24 sm:px-6">
-            {children}
-          </main>
+          <main className="px-[12px] pt-[4px] pb-24">{children}</main>
 
           <ClientChrome />
           <ThemeHotkey />

@@ -3,7 +3,7 @@
 import { useAtom } from 'jotai'
 import { ArrowUpDown, ChevronDown } from 'lucide-react'
 import { useState } from 'react'
-import { getSortOption, SORT_OPTIONS, type SortId, sortAtom } from '~/lib'
+import { SORT_OPTIONS, type SortId, sortAtom } from '~/lib'
 import { useHoverOpen } from '~/lib/use-hover-open'
 import { cn } from '~/lib/utils'
 import { Button } from './ui/button'
@@ -38,7 +38,20 @@ export function SortSelect({ className }: { className?: string }) {
           className={cn('gap-2', className)}
           variant="ghost">
           <ArrowUpDown className="size-4 opacity-70" />
-          <span>{getSortOption(sort).label}</span>
+          {/* As wide as the longest option, so choosing one moves nothing. */}
+          <span className="grid text-left">
+            {SORT_OPTIONS.map(o => (
+              <span
+                aria-hidden={o.value !== sort}
+                className={cn(
+                  '[grid-area:1/1]',
+                  o.value !== sort && 'invisible'
+                )}
+                key={o.value}>
+                {o.label}
+              </span>
+            ))}
+          </span>
           <ChevronDown className="size-3.5 opacity-50" />
         </Button>
       </PopoverTrigger>
@@ -48,7 +61,7 @@ export function SortSelect({ className }: { className?: string }) {
         className={DROPDOWN_PANEL}
         sideOffset={6}
         {...hover.content}>
-        <DropdownColumn className="w-max py-1">
+        <DropdownColumn className="w-max min-w-[180px]">
           {SORT_OPTIONS.map(o => (
             <DropdownRow
               active={o.value === sort}

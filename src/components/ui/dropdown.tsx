@@ -16,15 +16,7 @@ import { Loader } from './loader'
 
 /** Panel surface. Callers add their own max-width. */
 export const DROPDOWN_PANEL =
-  'w-auto overflow-hidden border-0 bg-white p-0 [contain:paint] dark:bg-popover'
-
-/**
- * One column of rows. Store names run from "FRAME" to "NAKEDCASHMERE", and
- * breaking one across two lines to hold a fixed width costs more than letting
- * the column be as wide as its longest row — the panel scrolls sideways past
- * its max-width.
- */
-export const DROPDOWN_COLUMN = 'w-max min-w-36 shrink-0'
+  'rounded-[15px] max-h-[calc(100dvh-var(--header)-16px)] w-auto overflow-y-auto overscroll-contain border-0 bg-popover p-0 shadow-[0_8px_40px_rgb(0_0_0/0.14),0_1px_4px_rgb(0_0_0/0.06)] dark:ring-1 dark:ring-white/10'
 
 export function DropdownRow({
   active,
@@ -36,10 +28,10 @@ export function DropdownRow({
     <button
       aria-pressed={active}
       className={cn(
-        'flex min-h-7 cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-left text-sm whitespace-nowrap outline-hidden transition-colors',
+        'focus-visible:ring-ring flex min-h-[32px] cursor-pointer items-center gap-2 rounded-md px-2.5 text-left text-base whitespace-nowrap outline-hidden transition-colors duration-150 hover:transition-none focus-visible:ring-2 focus-visible:ring-inset',
         active
           ? 'bg-primary/10 text-primary'
-          : 'hover:bg-accent/60 focus-visible:bg-accent/60',
+          : 'hover:bg-foreground/4 active:bg-foreground/7',
         dim && !active && 'text-muted-foreground/60',
         className
       )}
@@ -68,10 +60,7 @@ export function DropdownHeading({
 }: React.ComponentProps<'div'>) {
   return (
     <div
-      className={cn(
-        'text-muted-foreground px-2.5 py-1 text-xs font-medium',
-        className
-      )}
+      className={cn('px-2.5 pb-1.5 text-base font-semibold', className)}
       {...props}
     />
   )
@@ -86,7 +75,7 @@ export function DropdownMeta({
   return (
     <span
       className={cn(
-        'text-xs tabular-nums',
+        'text-sm',
         active ? 'text-primary/70' : 'text-muted-foreground',
         className
       )}
@@ -101,33 +90,22 @@ export function DropdownSearch({
   ...props
 }: React.ComponentProps<'input'> & { icon: React.ElementType }) {
   return (
-    <div className="flex h-8 items-center gap-2 px-2.5">
+    <div className="flex h-[40px] items-center gap-2 px-2.5">
       <Icon className="size-4 shrink-0 opacity-50" />
       <input
-        className="placeholder:text-muted-foreground h-8 w-full bg-transparent text-sm outline-hidden"
+        className="placeholder:text-muted-foreground h-full w-full bg-transparent text-base outline-hidden"
         {...props}
       />
     </div>
   )
 }
 
-/**
- * Scrollable body of one column. `pb-1` keeps the last row's hover fill from
- * being sheared off by the scroll container's edge.
- */
+/** One column of rows. */
 export function DropdownColumn({
   className,
   ...props
 }: React.ComponentProps<'div'>) {
-  return (
-    <div
-      className={cn(
-        'flex max-h-64 flex-col overflow-y-auto overscroll-contain px-1 pb-1',
-        className
-      )}
-      {...props}
-    />
-  )
+  return <div className={cn('flex flex-col p-2', className)} {...props} />
 }
 
 /** Stands in for the columns while loading, or when there's nothing to show. */

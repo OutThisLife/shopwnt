@@ -68,7 +68,7 @@ function Palette({ onClose }: { onClose: () => void }) {
   return (
     <div className="pointer-events-none fixed inset-x-0 top-(--bar-inset) z-50 flex justify-center px-4">
       <Command
-        className="glass glass-soft animate-in fade-in-0 zoom-in-95 slide-in-from-top-2 pointer-events-auto w-full max-w-lg rounded-xl border"
+        className="bg-popover animate-in fade-in-0 zoom-in-95 slide-in-from-top-2 pointer-events-auto w-full max-w-lg rounded-[15px] shadow-[0_8px_40px_rgb(0_0_0/0.18)]"
         onKeyDown={e => {
           if (e.key === 'Escape' || (e.key === 'Enter' && !hasList)) {
             onClose()

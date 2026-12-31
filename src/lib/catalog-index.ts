@@ -215,6 +215,7 @@ export interface ParsedQuery {
   minPriceCents: number | null
   maxPriceCents: number | null
   inStockOnly: boolean
+  onSaleOnly: boolean
   sizeKeys: string[]
   colors: CanonicalColor[]
   categories: CanonicalCategory[]
@@ -339,6 +340,7 @@ export const parseSmartQuery = (raw: string): ParsedQuery => {
   let minPriceCents: number | null = null
   let maxPriceCents: number | null = null
   let inStockOnly = false
+  let onSaleOnly = false
   const sizeKeys: string[] = []
   const colors: CanonicalColor[] = []
   const categories: CanonicalCategory[] = []
@@ -349,6 +351,7 @@ export const parseSmartQuery = (raw: string): ParsedQuery => {
       minPriceCents,
       maxPriceCents,
       inStockOnly,
+      onSaleOnly,
       sizeKeys,
       colors,
       categories,
@@ -409,6 +412,11 @@ export const parseSmartQuery = (raw: string): ParsedQuery => {
       return ' '
     }
   )
+
+  rest = rest.replace(/(?:^|\s)(?:on\s+sale|sale)(?=\s|$)/gi, () => {
+    onSaleOnly = true
+    return ' '
+  })
 
   // In stock intent
   rest = rest.replace(/(?:^|\s)(?:in\s+stock|instock|available)(?=\s|$)/gi, () => {
@@ -472,6 +480,7 @@ export const parseSmartQuery = (raw: string): ParsedQuery => {
     minPriceCents,
     maxPriceCents,
     inStockOnly,
+    onSaleOnly,
     sizeKeys: [...new Set(sizeKeys)],
     colors,
     categories,
@@ -487,6 +496,8 @@ export interface QueryParams {
   mySizeKeys: string[]
   includeEquivalents: boolean
   includeUnknownSizes: boolean
+  /** When she was last here; anything listed after it is new to her. */
+  lastSeenSec?: number | null
 }
 
 export interface QueryResult {
@@ -594,6 +605,14 @@ export const queryCatalogIndex = (
     (params.facets.availability ?? []).includes('in_stock') ||
     parsedQuery.inStockOnly
 
+  const lastSeenSec = params.lastSeenSec ?? null
+  const saleOnly =
+    (params.facets.availability ?? []).includes('on_sale') ||
+    parsedQuery.onSaleOnly
+  const unseenOnly =
+    lastSeenSec !== null &&
+    (params.facets.availability ?? []).includes('unseen')
+
   const rawSelectedSizes = new Set<string>(params.facets.size ?? [])
   if (params.mySizesActive) {
     for (const k of params.mySizeKeys) rawSelectedSizes.add(k)
@@ -613,6 +632,8 @@ export const queryCatalogIndex = (
 
   // Single-pass cross-facet counters
   let inStockCount = 0
+  let saleCount = 0
+  let unseenCount = 0
   const priceCounts = new Int32Array(PRICE_BUCKETS.length)
   const catCounts = new Int32Array(CANONICAL_CATEGORIES.length)
   const colorCounts = new Int32Array(CANONICAL_COLORS.length)
@@ -661,6 +682,16 @@ export const queryCatalogIndex = (
       inStockOnly,
       params.includeUnknownSizes
     )
+
+    const onSale = p.compareAtCents !== null
+    const unseen = lastSeenSec !== null && p.arrivedSec > lastSeenSec
+
+    if (passCategory && passPrice && passVariantAll) {
+      if (onSale && (unseen || !unseenOnly)) saleCount++
+      if (unseen && (onSale || !saleOnly)) unseenCount++
+    }
+
+    if ((saleOnly && !onSale) || (unseenOnly && !unseen)) continue
 
     if (passCategory && passPrice && passVariantAll) {
       matchedIndices.push(i)
@@ -762,8 +793,20 @@ export const queryCatalogIndex = (
 
   facets.push({
     key: 'availability',
-    label: 'Stock',
-    values: [{ value: 'in_stock', label: 'In stock', count: inStockCount }]
+    label: 'Show only',
+    values: [
+      ...(lastSeenSec === null
+        ? []
+        : [
+            {
+              value: 'unseen',
+              label: 'New since last time',
+              count: unseenCount
+            }
+          ]),
+      { value: 'on_sale', label: 'On sale', count: saleCount },
+      { value: 'in_stock', label: 'In stock', count: inStockCount }
+    ]
   })
 
   const catValues: FacetValue[] = []

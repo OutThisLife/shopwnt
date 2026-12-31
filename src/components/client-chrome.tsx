@@ -3,16 +3,22 @@
 import { useSetAtom } from 'jotai'
 import dynamic from 'next/dynamic'
 import { useEffect } from 'react'
-import { cartOpenAtom, isTyping } from '~/lib'
-
-import { FloatingDock } from './floating-dock'
+import { isTyping, toggleDockAtom } from '~/lib'
+import { useArrowKeys } from '~/lib/use-arrow-keys'
+import { watchVisitAtom } from '~/lib/visit'
+import { Dock } from './dock'
+import { PeekHost } from './peek'
 
 const CommandPalette = dynamic(() => import('./command-palette'), {
   ssr: false
 })
 
 export function ClientChrome() {
-  const setCartOpen = useSetAtom(cartOpenAtom)
+  const toggleDock = useSetAtom(toggleDockAtom)
+  const watchVisit = useSetAtom(watchVisitAtom)
+
+  useArrowKeys()
+  useEffect(() => watchVisit(), [watchVisit])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -21,21 +27,23 @@ export function ClientChrome() {
         !e.metaKey &&
         !e.ctrlKey &&
         !e.altKey &&
-        !isTyping()
+        !isTyping() &&
+        !document.querySelector('dialog[open]')
       ) {
         e.preventDefault()
-        setCartOpen(open => !open)
+        toggleDock('bag')
       }
     }
 
     window.addEventListener('keydown', onKey)
 
     return () => window.removeEventListener('keydown', onKey)
-  }, [setCartOpen])
+  }, [toggleDock])
 
   return (
     <>
-      <FloatingDock />
+      <Dock />
+      <PeekHost />
       <CommandPalette />
     </>
   )

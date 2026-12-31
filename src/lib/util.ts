@@ -22,7 +22,8 @@ export { storeHost } from './store-id'
 export const formatMoney = (cents: number, currency = 'USD'): string =>
   (cents / 100).toLocaleString('en-US', {
     currency: currency || 'USD',
-    style: 'currency'
+    style: 'currency',
+    trailingZeroDisplay: 'stripIfInteger'
   })
 
 export interface Stamped {
@@ -50,22 +51,22 @@ export const wasRevised = (i: Stamped): boolean => revisedAt(i) > arrivedAt(i)
 
 const rtf = new Intl.RelativeTimeFormat('en', {
   numeric: 'auto',
-  style: 'long'
+  style: 'narrow'
 })
 
-export const relTime = (
-  d1: Date | string = new Date(),
-  d2 = new Date()
-): string => {
-  if (typeof d1 === 'string') {
-    d1 = new Date(d1)
-  }
+const HOUR = 60 * 60 * 1e3
+const DAY = 24 * HOUR
 
-  const diff = +d1 - +d2
+/** "2h ago", "3d ago", then "Dec 1", with the year once it isn't this one. */
+export const relTime = (at: Date, now = new Date()): string => {
+  const diff = +at - +now
 
-  if (Math.abs(diff) > 24 * 60 * 60 * 1e3) {
-    return d1.toLocaleDateString()
-  }
+  if (Math.abs(diff) < DAY) return rtf.format(Math.round(diff / HOUR), 'hour')
+  if (Math.abs(diff) < 7 * DAY) return rtf.format(Math.round(diff / DAY), 'day')
 
-  return rtf.format(Math.round(diff / (60 * 60 * 1e3)), 'hour')
+  return at.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: at.getFullYear() === now.getFullYear() ? undefined : 'numeric'
+  })
 }

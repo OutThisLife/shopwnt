@@ -1,11 +1,9 @@
 'use client'
 
-import { useIsFetching } from '@tanstack/react-query'
 import { useAtom, useAtomValue } from 'jotai'
 import { Plus, Store } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import {
-  activeSlugsAtom,
   brandActiveAtom,
   brandSlugsAtom,
   normalizeStoreId,
@@ -13,15 +11,13 @@ import {
   storeNamesAtom
 } from '~/lib'
 import { useAddBrand } from '~/lib/use-add-brand'
+import { useBrandLoading } from '~/lib/use-catalogs'
 import { useHoverOpen } from '~/lib/use-hover-open'
 import { cn } from '~/lib/utils'
-import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import {
-  DROPDOWN_COLUMN,
   DROPDOWN_PANEL,
   DropdownCheck,
-  DropdownColumn,
   DropdownNotice,
   DropdownRow,
   DropdownSearch
@@ -29,18 +25,15 @@ import {
 import { Loader } from './ui/loader'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 
-const PER_COLUMN = 4
-const MAX_COLUMNS = 3
-
 function BrandOption({ slug }: { slug: string }) {
   const [active, toggle] = useAtom(brandActiveAtom(slug))
   const names = useAtomValue(storeNamesAtom)
-  const fetching = useIsFetching({ queryKey: ['catalog', slug] }) > 0
+  const fetching = useBrandLoading(slug)
   const name = names[slug] ?? storeDisplayLabel(slug)
 
   return (
     <DropdownRow active={active} onClick={toggle}>
-      <span className="flex-1">{name}</span>
+      <span className="min-w-0 flex-1 truncate">{name}</span>
       {active && fetching ? (
         <Loader className="opacity-60" />
       ) : (
@@ -53,7 +46,6 @@ function BrandOption({ slug }: { slug: string }) {
 export function BrandFilter({ className }: { className?: string }) {
   const brands = useAtomValue(brandSlugsAtom)
   const names = useAtomValue(storeNamesAtom)
-  const activeCount = useAtomValue(activeSlugsAtom).length
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const { addBrand, adding } = useAddBrand()
@@ -66,15 +58,6 @@ export function BrandFilter({ className }: { className?: string }) {
         return b.toLowerCase().includes(term) || label.includes(term)
       })
     : brands
-
-  const columns = useMemo(() => {
-    const n = Math.min(Math.ceil(shown.length / PER_COLUMN) || 1, MAX_COLUMNS)
-    const per = Math.ceil(shown.length / n)
-
-    return Array.from({ length: n }, (_, i) =>
-      shown.slice(i * per, (i + 1) * per)
-    )
-  }, [shown])
 
   const add = async () => {
     if (await addBrand(query)) {
@@ -93,23 +76,20 @@ export function BrandFilter({ className }: { className?: string }) {
   return (
     <Popover onOpenChange={setOpen} open={open}>
       <PopoverTrigger asChild {...hover.trigger}>
-        <Button className={cn('gap-2', className)} variant="ghost">
-          <Store className="size-4 opacity-70" />
-          <span>Brands</span>
-          {activeCount > 0 && (
-            <Badge className="h-5 min-w-5 rounded-full px-1.5" variant="glass">
-              {activeCount}
-            </Badge>
-          )}
+        <Button
+          aria-label="Add a brand"
+          className={cn('size-[32px] p-0', className)}
+          variant="ghost">
+          <Plus className="size-4 opacity-70" />
         </Button>
       </PopoverTrigger>
 
       <PopoverContent
         align="center"
-        className={cn(DROPDOWN_PANEL, 'max-w-[min(92vw,34rem)]')}
+        className={cn(DROPDOWN_PANEL, 'w-[min(40rem,calc(100vw-24px))]')}
         sideOffset={6}
         {...hover.content}>
-        <div className="flex flex-col">
+        <div className="flex flex-col gap-1 p-2">
           <DropdownSearch
             icon={Store}
             onChange={e => setQuery(e.target.value)}
@@ -125,19 +105,15 @@ export function BrandFilter({ className }: { className?: string }) {
           {!shown.length && !canAdd ? (
             <DropdownNotice>No brands found.</DropdownNotice>
           ) : (
-            <div className="flex overflow-x-auto">
-              {columns.map((col, i) => (
-                <DropdownColumn className={DROPDOWN_COLUMN} key={i}>
-                  {col.map(slug => (
-                    <BrandOption key={slug} slug={slug} />
-                  ))}
-                </DropdownColumn>
+            <div className="grid grid-cols-2 sm:grid-cols-3">
+              {shown.map(slug => (
+                <BrandOption key={slug} slug={slug} />
               ))}
             </div>
           )}
 
           {canAdd && (
-            <div className="px-1 pb-1">
+            <div>
               <DropdownRow className="w-full" disabled={adding} onClick={add}>
                 {adding ? (
                   <Loader className="opacity-60" />

@@ -1,46 +1,24 @@
-'use client'
-
-import { useAtomValue } from 'jotai'
-import { useLayoutEffect, useRef, useState } from 'react'
-import { paletteAtom } from '~/lib'
-import { cn } from '~/lib/utils'
 import { BrandFilter } from '../brand-filter'
+import { BrandTabs } from '../brand-tabs'
 import { FacetFilter } from '../facet-filter'
-import { LoadStatus } from '../load-status'
 import { SearchTag } from '../search-tag'
 import { SortSelect } from '../sort-select'
 
-const CONTROL = 'h-8 rounded-full border-0 bg-transparent shadow-none'
+const CONTROL =
+  'h-[32px] text-base font-medium shadow-none hover:bg-foreground/4 aria-expanded:bg-foreground/4 dark:hover:bg-foreground/4 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset'
 
 export default function Toolbar() {
-  const palette = useAtomValue(paletteAtom)
-  const content = useRef<HTMLDivElement>(null)
-  const [width, setWidth] = useState<number>()
-
-  useLayoutEffect(() => {
-    const el = content.current
-    if (!el) return
-
-    const observer = new ResizeObserver(() => setWidth(el.offsetWidth))
-    observer.observe(el)
-
-    return () => observer.disconnect()
-  }, [])
-
   return (
     <header
-      className={cn(
-        'glass glass-springy fixed top-(--bar-inset) left-1/2 z-40 box-content -translate-x-1/2 rounded-full',
-        palette && 'pointer-events-none scale-95 opacity-0'
-      )}
-      data-slot="toolbar"
-      style={{ width }}>
-      <div className="flex w-max items-center gap-1 p-1" ref={content}>
+      className="bg-background sticky top-0 z-40 flex h-(--header) flex-col-reverse justify-center gap-x-[8px] px-[5px] lg:flex-row lg:items-center"
+      data-slot="toolbar">
+      <BrandTabs className="min-w-0 lg:flex-1" />
+
+      <div className="flex shrink-0 items-center max-lg:justify-between">
         <SearchTag className={CONTROL} />
         <SortSelect className={CONTROL} />
         <FacetFilter className={CONTROL} />
         <BrandFilter className={CONTROL} />
-        <LoadStatus className="mr-1.5 ml-0.5" />
       </div>
     </header>
   )

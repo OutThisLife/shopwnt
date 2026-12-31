@@ -70,7 +70,7 @@ export interface Product {
   storeOrigin?: string
   tags: string[]
   title: string
-  updated_at: Date
+  updated_at: Date | null
   variants: Variant[]
   originalVariants?: Variant[]
   vendor: string

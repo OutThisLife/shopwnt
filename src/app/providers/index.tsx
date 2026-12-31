@@ -17,7 +17,7 @@ export default function Providers({ children }: { children: ReactNode }) {
       enableSystem>
       <QueryClientProvider client={queryClient}>
         {children}
-        <Toaster closeButton position="bottom-right" richColors />
+        <Toaster position="bottom-center" />
       </QueryClientProvider>
     </ThemeProvider>
   )

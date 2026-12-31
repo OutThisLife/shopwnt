@@ -1,6 +1,12 @@
 'use client'
 
-import { useCallback, useEffect, useRef, type PointerEvent } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  type MouseEvent,
+  type PointerEvent
+} from 'react'
 
 /** Long enough that crossing a trigger on the way somewhere else is ignored. */
 const OPEN_DELAY = 120
@@ -18,7 +24,7 @@ const panels = new Set<() => void>()
 
 /**
  * Opens a Popover on hover, with the delays that keep it from being a hair
- * trigger. Click still works, and touch is left alone — a tap has no hover to
+ * trigger. A click pins it open, a second one closes it, and touch is left alone — a tap has no hover to
  * precede it, so pointer opening would fire and close in the same gesture.
  *
  * Spread `trigger` onto PopoverTrigger and `content` onto PopoverContent. Both
@@ -63,12 +69,18 @@ export function useHoverOpen(open: boolean, setOpen: (open: boolean) => void) {
       return
     }
 
+    if (open) {
+      cancel()
+      return
+    }
+
     byHover.current = true
     schedule(true, panels.size ? 0 : OPEN_DELAY)
   }
 
+  // A panel she clicked open stays until she dismisses it.
   const leave = (e: PointerEvent) => {
-    if (e.pointerType !== 'mouse') {
+    if (e.pointerType !== 'mouse' || !byHover.current) {
       return
     }
 
@@ -85,10 +97,12 @@ export function useHoverOpen(open: boolean, setOpen: (open: boolean) => void) {
     trigger: {
       onPointerEnter: enter,
       onPointerLeave: leave,
-      // A deliberate click should land in the panel, unlike drifting over it.
-      onPointerDown: () => {
-        byHover.current = false
+      // Hover usually opens the panel before the click lands. That click means
+      // "open", so it pins the panel instead of toggling it shut.
+      onClick: (e: MouseEvent) => {
         cancel()
+        if (open && byHover.current) e.preventDefault()
+        byHover.current = false
       }
     },
     content: {

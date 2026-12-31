@@ -211,14 +211,10 @@ const normalizeSingleProduct = (
   }
 }
 
-/** Skips `revisedSec`: Shopify stamps `updated_at` with the request time. */
+/** Hashes content only, so an unchanged catalog revalidates as a 304. */
 const buildCatalogEtag = (store: StoreMeta, items: CompactProduct[]): string =>
   `"${createHash('sha256')
-    .update(
-      JSON.stringify([store, items], (key, value) =>
-        key === 'revisedSec' ? undefined : value
-      )
-    )
+    .update(JSON.stringify([store, items]))
     .digest('base64url')
     .slice(0, 18)}"`
 

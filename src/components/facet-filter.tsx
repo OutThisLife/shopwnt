@@ -1,11 +1,11 @@
 'use client'
 
+import { useIsFetching } from '@tanstack/react-query'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
-import { Check, Ruler, Search, SlidersHorizontal, X } from 'lucide-react'
+import { SlidersHorizontal } from 'lucide-react'
 import { memo, useMemo, useState } from 'react'
 import {
   activeSlugsAtom,
-  catalogFetchingAtom,
   facetCountAtom,
   facetsAtom,
   facetValueAtom,
@@ -18,6 +18,7 @@ import {
   type MySizesProfile
 } from '~/lib'
 import { useHoverOpen } from '~/lib/use-hover-open'
+import { useHydrated } from '~/lib/use-hydrated'
 import { cn } from '~/lib/utils'
 import {
   ALPHA_ORDER,
@@ -25,18 +26,13 @@ import {
   SHOE_US_ORDER,
   WAIST_ORDER
 } from '~/server/normalize/sizes'
-import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import {
-  DROPDOWN_COLUMN,
   DROPDOWN_PANEL,
-  DropdownCheck,
-  DropdownColumn,
   DropdownHeading,
   DropdownMeta,
   DropdownNotice,
-  DropdownRow,
-  DropdownSearch
+  DropdownRow
 } from './ui/dropdown'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 
@@ -67,20 +63,26 @@ const FacetOption = memo(function FacetOption({
   facetKey,
   value,
   label,
-  count
+  count,
+  chip
 }: {
   facetKey: string
   value: string
   label: string
   count: number
+  /** Sizes are short, so they wrap instead of taking a row each. */
+  chip: boolean
 }) {
   const [active, toggle] = useAtom(facetValueAtom({ key: facetKey, value }))
 
   return (
-    <DropdownRow active={active} dim={!count} onClick={toggle}>
-      <DropdownCheck active={active} />
-      <span className="flex-1">{label}</span>
-      <DropdownMeta active={active}>{count}</DropdownMeta>
+    <DropdownRow
+      active={active}
+      className={cn(chip && 'min-w-[36px] justify-center')}
+      dim={!count}
+      onClick={toggle}>
+      {label}
+      {!chip && <DropdownMeta active={active}>{count}</DropdownMeta>}
     </DropdownRow>
   )
 })
@@ -116,7 +118,7 @@ function MySizesEditor({ onDone }: { onDone: () => void }) {
   ]
 
   return (
-    <div className="flex max-h-80 w-[min(90vw,32rem)] flex-col gap-3 overflow-y-auto overscroll-contain p-3">
+    <div className="flex flex-col gap-4 p-3">
       <div className="flex items-center justify-between">
         <p className="text-sm font-medium">My Sizes</p>
         <Button
@@ -192,9 +194,15 @@ function MySizesEditor({ onDone }: { onDone: () => void }) {
 
 export function FacetFilter({ className }: { className?: string }) {
   const brands = useAtomValue(activeSlugsAtom)
-  const count = useAtomValue(facetCountAtom)
+  const all = useAtomValue(facetCountAtom)
+  const picked = useAtomValue(facetsAtom)
+  // Saved in the browser, so the server can't know them.
+  const count = !useHydrated()
+    ? 0
+    : all -
+    (picked.availability?.filter(v => v !== 'in_stock').length ?? 0)
   const facets = useAtomValue(liveFacetsAtom)
-  const loading = useAtomValue(catalogFetchingAtom)
+  const loading = useIsFetching({ queryKey: ['catalog'] }) > 0
   const clearFacets = useSetAtom(facetsAtom)
   const [mySizesActive, setMySizesActive] = useAtom(mySizesActiveAtom)
   const mySizeKeys = useAtomValue(mySizeKeysAtom)
@@ -207,26 +215,20 @@ export function FacetFilter({ className }: { className?: string }) {
 
   const [open, setOpen] = useState(false)
   const [editingMySizes, setEditingMySizes] = useState(false)
-  const [query, setQuery] = useState('')
   const hover = useHoverOpen(open, setOpen)
 
-  const term = query.trim().toLowerCase()
-
+  // The header already has sale and new.
   const groups = useMemo(
     () =>
       facets
         .map(f => ({
           ...f,
-          values: term
-            ? f.values.filter(
-                v =>
-                  v.label.toLowerCase().includes(term) ||
-                  f.label.toLowerCase().includes(term)
-              )
-            : f.values
+          values: f.values.filter(
+            v => v.value !== 'on_sale' && v.value !== 'unseen'
+          )
         }))
         .filter(f => f.values.length > 0),
-    [facets, term]
+    [facets]
   )
 
   if (!brands.length) {
@@ -242,7 +244,9 @@ export function FacetFilter({ className }: { className?: string }) {
   }
 
   const clearAll = () => {
-    clearFacets({})
+    clearFacets(f => ({
+      availability: f.availability?.filter(v => v !== 'in_stock') ?? []
+    }))
     setMySizesActive(false)
   }
 
@@ -257,17 +261,16 @@ export function FacetFilter({ className }: { className?: string }) {
         <Button className={cn('gap-2', className)} variant="ghost">
           <SlidersHorizontal className="size-4 opacity-70" />
           <span>Filter</span>
-          {count > 0 && (
-            <Badge className="h-5 min-w-5 rounded-full px-1.5" variant="glass">
-              {count}
-            </Badge>
-          )}
+          {/* Always there, so the first filter moves nothing. */}
+          <span className="text-muted-foreground -ml-1 w-[1ch] text-left">
+            {count || ''}
+          </span>
         </Button>
       </PopoverTrigger>
 
       <PopoverContent
         align="center"
-        className={cn(DROPDOWN_PANEL, 'max-w-[min(94vw,64rem)]')}
+        className={cn(DROPDOWN_PANEL, 'w-[min(52rem,calc(100vw-24px))]')}
         sideOffset={6}
         {...hover.content}>
         {editingMySizes ? (
@@ -278,63 +281,40 @@ export function FacetFilter({ className }: { className?: string }) {
             }}
           />
         ) : (
-          <div className="flex flex-col">
-            {/* Search + My Sizes bar */}
-            <div className="border-border/60 flex items-center justify-between gap-2 border-b pr-2">
-              <div className="min-w-0 flex-1">
-                <DropdownSearch
-                  icon={Search}
-                  onChange={e => setQuery(e.target.value)}
-                  placeholder="Search filters…"
-                  value={query}
-                />
-              </div>
-
-              <div className="flex shrink-0 items-center gap-1">
-                <button
-                  aria-pressed={mySizesActive}
-                  className={cn(
-                    'inline-flex h-6 items-center gap-1 rounded-full border px-2 text-xs font-medium transition-colors',
-                    mySizesActive
-                      ? 'border-primary bg-primary/12 text-primary'
-                      : 'border-border/80 hover:bg-accent/60 text-foreground/80'
-                  )}
-                  onClick={toggleMySizes}
-                  type="button">
-                  {mySizesActive ? (
-                    <Check className="size-3" />
-                  ) : (
-                    <Ruler className="size-3 opacity-70" />
-                  )}
-                  <span>My Sizes</span>
-                </button>
-                <button
-                  className="text-muted-foreground hover:text-foreground px-1 text-xs underline-offset-2 hover:underline"
-                  onClick={() => setEditingMySizes(true)}
-                  type="button">
-                  Edit
-                </button>
-              </div>
+          <div className="flex flex-col gap-3 p-2">
+            <div className="flex flex-wrap items-center gap-x-1 gap-y-1">
+              <DropdownRow active={mySizesActive} onClick={toggleMySizes}>
+                My sizes
+              </DropdownRow>
+              <DropdownRow
+                className="text-muted-foreground"
+                onClick={() => setEditingMySizes(true)}>
+                Edit
+              </DropdownRow>
+              <DropdownRow
+                className="text-muted-foreground ml-auto disabled:invisible"
+                disabled={!count}
+                onClick={clearAll}>
+                Clear filters
+              </DropdownRow>
             </div>
 
             {loading && !facets.length ? (
               <DropdownNotice busy>Reading catalogs…</DropdownNotice>
-            ) : !groups.length ? (
-              <DropdownNotice>
-                {facets.length
-                  ? 'No filters match your search.'
-                  : 'No filters for these brands.'}
-              </DropdownNotice>
             ) : (
-              <div className="flex overflow-x-auto">
+              <div className="gap-6 [columns:4_9.5rem]">
                 {groups.map(f => (
-                  <div
-                    className={DROPDOWN_COLUMN}
+                  <section
+                    className="mb-5 break-inside-avoid"
                     key={`${f.key}-${f.family ?? f.label}`}>
                     <DropdownHeading>{f.label}</DropdownHeading>
-                    <DropdownColumn>
+                    <div
+                      className={
+                        f.key === 'size' ? 'flex flex-wrap' : 'flex flex-col'
+                      }>
                       {f.values.map(v => (
                         <FacetOption
+                          chip={f.key === 'size'}
                           count={v.count}
                           facetKey={f.key}
                           key={v.value}
@@ -342,52 +322,31 @@ export function FacetFilter({ className }: { className?: string }) {
                           value={v.value}
                         />
                       ))}
-                    </DropdownColumn>
-                  </div>
+                    </div>
+                  </section>
                 ))}
               </div>
             )}
 
-            {/* Footer toggles + clear */}
-            <div className="border-border/60 flex flex-wrap items-center justify-between gap-3 border-t px-2.5 py-1.5">
-              <div className="flex flex-wrap items-center gap-3 text-xs">
-                <label className="text-muted-foreground hover:text-foreground flex cursor-pointer items-center gap-1.5">
-                  <input
-                    checked={includeEquivalents}
-                    className="accent-primary"
-                    onChange={e => setIncludeEquivalents(e.target.checked)}
-                    type="checkbox"
-                  />
-                  <span>Equivalent sizes</span>
-                </label>
-
-                <label className="text-muted-foreground hover:text-foreground flex cursor-pointer items-center gap-1.5">
-                  <input
-                    checked={includeUnknownSizes}
-                    className="accent-primary"
-                    onChange={e => setIncludeUnknownSizes(e.target.checked)}
-                    type="checkbox"
-                  />
-                  <span>Include stores w/o sizes</span>
-                </label>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <DropdownMeta>
-                  {count
-                    ? `${count} ${count === 1 ? 'filter' : 'filters'}`
-                    : 'All items'}
-                </DropdownMeta>
-                <Button
-                  className="h-6 px-2"
-                  disabled={!count}
-                  onClick={clearAll}
-                  size="sm"
-                  variant="ghost">
-                  <X className="size-3.5" />
-                  Clear
-                </Button>
-              </div>
+            <div className="text-muted-foreground flex flex-wrap gap-x-5 gap-y-2 px-2.5 pb-1 text-sm">
+              <label className="hover:text-foreground flex cursor-pointer items-center gap-2">
+                <input
+                  checked={includeEquivalents}
+                  className="accent-primary"
+                  onChange={e => setIncludeEquivalents(e.target.checked)}
+                  type="checkbox"
+                />
+                Match equivalent sizes
+              </label>
+              <label className="hover:text-foreground flex cursor-pointer items-center gap-2">
+                <input
+                  checked={includeUnknownSizes}
+                  className="accent-primary"
+                  onChange={e => setIncludeUnknownSizes(e.target.checked)}
+                  type="checkbox"
+                />
+                Show items with no size listed
+              </label>
             </div>
           </div>
         )}

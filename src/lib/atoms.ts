@@ -25,20 +25,20 @@ export const SORT_OPTIONS: SortOption[] = [
   { value: 'newest', label: 'Newest', field: 'arrived', dir: 'DESC' },
   {
     value: 'updated',
-    label: 'Recently updated',
+    label: 'Updated',
     field: 'revised',
     dir: 'DESC'
   },
   { value: 'oldest', label: 'Oldest', field: 'arrived', dir: 'ASC' },
   {
     value: 'price_asc',
-    label: 'Price: Low to High',
+    label: 'Cheapest',
     field: 'price',
     dir: 'ASC'
   },
   {
     value: 'price_desc',
-    label: 'Price: High to Low',
+    label: 'Priciest',
     field: 'price',
     dir: 'DESC'
   }
@@ -162,17 +162,42 @@ export const sortAtom = atomWithStorage<SortId>('shopwnt:sort', 'newest')
 export const searchAtom = atom('')
 
 /** Selected canonical facet values, keyed by facet key (availability, category, size, color, price). */
-const facets = atom<Record<string, string[]>>({})
+type Facets = Record<string, string[]>
+
+/** Sale and New are for browsing, so they start fresh. The rest is remembered. */
+const BROWSING = new Set(['on_sale', 'unseen'])
+const isBrowsing = (key: string, value: string) =>
+  key === 'availability' && BROWSING.has(value)
+
+const pickFacets = (all: Facets, browsing: boolean): Facets =>
+  Object.fromEntries(
+    Object.entries(all)
+      .map(([k, vs]) => [k, vs.filter(v => isBrowsing(k, v) === browsing)] as const)
+      .filter(([, vs]) => vs.length > 0)
+  )
+
+const browsingFacets = atom<Facets>({})
+const savedFacets = atomWithStorage<Facets>('shopwnt:filters:v1', {})
 
 export const facetsAtom = atom(
-  get => get(facets),
-  (get, set, arg: SetStateAction<Record<string, string[]>>) => {
-    const next = typeof arg === 'function' ? arg(get(facets)) : arg
+  (get): Facets => {
+    const saved = get(savedFacets)
+    const browsing = get(browsingFacets)
+    const availability = [
+      ...(saved.availability ?? []),
+      ...(browsing.availability ?? [])
+    ]
+    return {
+      ...saved,
+      ...browsing,
+      ...(availability.length > 0 && { availability })
+    }
+  },
+  (get, set, arg: SetStateAction<Facets>) => {
+    const next = typeof arg === 'function' ? arg(get(facetsAtom)) : arg
 
-    set(
-      facets,
-      Object.fromEntries(Object.entries(next).filter(([, v]) => v.length > 0))
-    )
+    set(savedFacets, pickFacets(next, false))
+    set(browsingFacets, pickFacets(next, true))
   }
 )
 
@@ -225,7 +250,10 @@ export const mySizesAtom = atomWithStorage<MySizesProfile>(
   DEFAULT_MY_SIZES
 )
 
-export const mySizesActiveAtom = atom(false)
+export const mySizesActiveAtom = atomWithStorage(
+  'shopwnt:my-sizes-on:v1',
+  false
+)
 
 export const mySizeKeysAtom = atom(get => {
   const p = get(mySizesAtom)
@@ -256,9 +284,6 @@ export const facetCountAtom = atom(get => {
 
 /** Live facet groups computed in <3ms by ShopClient's typed-array index. */
 export const liveFacetsAtom = atom<FacetGroup[]>([])
-
-/** True while any active store catalog is still loading its initial payload. */
-export const catalogFetchingAtom = atom(false)
 
 /** Palette visibility, shared so the toolbar can get out of its way. */
 export const paletteAtom = atom(false)

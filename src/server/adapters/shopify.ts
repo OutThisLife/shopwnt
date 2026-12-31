@@ -48,7 +48,8 @@ const stripShopifyProduct = (raw: any): IProduct => ({
       : [],
   created_at: raw.created_at ?? null,
   published_at: raw.published_at ?? null,
-  updated_at: raw.updated_at ?? null,
+  // products.json stamps `updated_at` with the request time, so it means nothing.
+  updated_at: null,
   images: (Array.isArray(raw.images) ? raw.images : [])
     .slice(0, 6)
     .map((img: any) => ({ src: String(img?.src ?? '') }))
@@ -106,7 +107,7 @@ const cachedShopifyPage = unstable_cache(
       body: (await compress(JSON.stringify(stripped))).toString('base64')
     }
   },
-  ['shopify-catalog-page-v3'],
+  ['shopify-catalog-page-v4'],
   { revalidate: 300 }
 )
 

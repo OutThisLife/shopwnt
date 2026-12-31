@@ -138,7 +138,19 @@ export const groupCartItems = (items: CartItem[]): CartStoreGroup[] => {
 
 export const cartItemsAtom = atomWithStorage<CartItem[]>('shopwnt:cart:v1', [])
 
-export const cartOpenAtom = atom(false)
+export type DockPane = 'bag' | 'saved' | 'inspect'
+
+/** The pane outlives closing, so reopening lands where she left off. */
+export const dockAtom = atom<{ open: boolean; pane: DockPane }>({
+  open: false,
+  pane: 'bag'
+})
+
+/** Opens a pane, or closes the dock when that pane is already showing. */
+export const toggleDockAtom = atom(null, (get, set, pane: DockPane) => {
+  const dock = get(dockAtom)
+  set(dockAtom, { pane, open: !(dock.open && dock.pane === pane) })
+})
 
 export const cartCountAtom = atom(get =>
   get(cartItemsAtom).reduce((n, item) => n + item.qty, 0)
@@ -274,20 +286,22 @@ export const changeCartSizeAtom = atom(
   }
 )
 
-export const removeCartItemAtom = atom(null, (get, set, key: string) => {
+/** Removes items at once and returns the undo, which keeps anything added since. */
+export const removeCartItemsAtom = atom(null, (get, set, keys: string[]) => {
+  const before = get(cartItemsAtom)
   set(
     cartItemsAtom,
-    get(cartItemsAtom).filter(i => i.key !== key)
+    before.filter(i => !keys.includes(i.key))
   )
-})
 
-export const clearCartStoreAtom = atom(null, (get, set, storeId: string) => {
-  set(
-    cartItemsAtom,
-    get(cartItemsAtom).filter(i => i.storeId !== storeId)
-  )
-})
-
-export const clearCartAllAtom = atom(null, (_get, set) => {
-  set(cartItemsAtom, [])
+  return () => {
+    const now = get(cartItemsAtom)
+    const restored = before.filter(
+      i => keys.includes(i.key) && !now.some(n => n.key === i.key)
+    )
+    set(
+      cartItemsAtom,
+      [...now, ...restored].sort((a, b) => a.addedAt - b.addedAt)
+    )
+  }
 })

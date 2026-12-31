@@ -1,9 +1,9 @@
 'use client'
 
-import { useIsFetching } from '@tanstack/react-query'
 import { useAtom, useAtomValue } from 'jotai'
 import { Check } from 'lucide-react'
 import { brandActiveAtom, storeDisplayLabel, storeNamesAtom } from '~/lib'
+import { useBrandLoading } from '~/lib/use-catalogs'
 import { cn } from '~/lib/utils'
 import { CommandItem } from './ui/command'
 import { Loader } from './ui/loader'
@@ -11,7 +11,7 @@ import { Loader } from './ui/loader'
 export function BrandItem({ slug }: { slug: string }) {
   const [active, toggle] = useAtom(brandActiveAtom(slug))
   const names = useAtomValue(storeNamesAtom)
-  const fetching = useIsFetching({ queryKey: ['catalog', slug] }) > 0
+  const fetching = useBrandLoading(slug)
   const name = names[slug] ?? storeDisplayLabel(slug)
 
   return (

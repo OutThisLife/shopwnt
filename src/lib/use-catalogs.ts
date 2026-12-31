@@ -1,12 +1,15 @@
 'use client'
 
 import {
+  useIsFetching,
   useQueries,
   useQueryClient,
-  type QueryClient
+  type QueryClient,
+  type UseQueryResult
 } from '@tanstack/react-query'
-import { useSetAtom } from 'jotai'
-import { useEffect, useMemo, useRef } from 'react'
+import { useSetAtom, useStore } from 'jotai'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { toast } from 'sonner'
 import { storeNamesAtom } from './atoms'
 import type { StoreCatalog } from './catalog-types'
 import {
@@ -14,6 +17,7 @@ import {
   pruneCachedCatalogs,
   setCachedCatalog
 } from './idb-cache'
+import { normalizeStoreId, storeDisplayLabel } from './store-id'
 
 const CATALOG_STALE_MS = 3 * 60_000
 
@@ -42,9 +46,7 @@ const fetchCatalogWithSWR = async (
     throw new Error(err?.error ?? `Failed to load ${storeId} (${res.status})`)
   }
 
-  const fresh: StoreCatalog = unchanged
-    ? { ...unchanged, fetchedAt: Date.now() }
-    : await res.json()
+  const fresh: StoreCatalog = unchanged ?? (await res.json())
   void setCachedCatalog(fresh).then(() => pruneCachedCatalogs(32))
   return fresh
 }
@@ -64,6 +66,24 @@ export const catalogQuery = (queryClient: QueryClient, storeId: string) => ({
   }
 })
 
+/** A brand's products are on their way, as opposed to a quiet refresh. */
+export const useBrandLoading = (slug: string) =>
+  useIsFetching({
+    queryKey: ['catalog', normalizeStoreId(slug)],
+    predicate: ({ state }) => {
+      const data = state.data as StoreCatalog | undefined
+      return !data || !!data.partial
+    }
+  }) > 0
+
+/** Stable, so `catalogs` keeps its identity until a catalog really changes. */
+const combineCatalogs = (results: UseQueryResult<StoreCatalog>[]) => ({
+  catalogs: results.flatMap(r => r.data ?? []),
+  isLoading: results.some(r => r.isPending),
+  allError: results.length > 0 && results.every(r => r.isError && !r.data),
+  failed: results.flatMap((r, i) => (r.isError && !r.data ? i : []))
+})
+
 /**
  * Loads per-store compact catalogs in parallel with:
  * 1. Synchronous RSC initialCatalogs seeding (0ms first paint)
@@ -76,6 +96,7 @@ export function useStoreCatalogs(
 ) {
   const queryClient = useQueryClient()
   const setStoreNames = useSetAtom(storeNamesAtom)
+  const store = useStore()
   const hydratedIdb = useRef(new Set<string>())
 
   const initialById = useMemo(
@@ -129,7 +150,8 @@ export function useStoreCatalogs(
     }
   }, [slugs, queryClient])
 
-  const results = useQueries({
+  const { catalogs, isLoading, allError, failed } = useQueries({
+    combine: combineCatalogs,
     queries: slugs.map(storeId => {
       const seed = initialById.get(storeId)
       const isPartial = !!seed?.partial
@@ -143,14 +165,6 @@ export function useStoreCatalogs(
       }
     })
   })
-
-  const catalogs = useMemo(
-    () =>
-      results
-        .map(r => r.data)
-        .filter((c): c is StoreCatalog => Boolean(c)),
-    [results]
-  )
 
   // Sync canonical storefront display names into `storeNamesAtom` so BrandFilter
   // and CommandPalette always have accurate names with zero `/api/brand` calls.
@@ -169,24 +183,26 @@ export function useStoreCatalogs(
     })
   }, [catalogs, setStoreNames])
 
-  const isLoading = results.some(r => r.isPending && !r.data)
-  const isFetching = results.some(r => r.isFetching)
-  const allError =
-    results.length > 0 &&
-    catalogs.length === 0 &&
-    results.every(r => r.isError)
-
-  const refetchAll = () => {
-    for (const r of results) {
-      void r.refetch()
+  // With every brand down the page says so itself.
+  useEffect(() => {
+    if (allError) return
+    for (const slug of failed.map(i => slugs[i])) {
+      const name = store.get(storeNamesAtom)[slug] ?? storeDisplayLabel(slug)
+      toast.error(`Couldn't load ${name}`, {
+        id: slug,
+        action: {
+          label: 'Try again',
+          onClick: () =>
+            void queryClient.refetchQueries({ queryKey: ['catalog', slug] })
+        }
+      })
     }
-  }
+  }, [allError, failed, slugs, queryClient, store])
 
-  return {
-    catalogs,
-    isLoading,
-    isFetching,
-    allError,
-    refetchAll
-  }
+  const refetchAll = useCallback(
+    () => void queryClient.refetchQueries({ queryKey: ['catalog'], type: 'active' }),
+    [queryClient]
+  )
+
+  return { catalogs, isLoading, allError, refetchAll }
 }
