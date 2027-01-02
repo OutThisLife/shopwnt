@@ -19,6 +19,7 @@ import {
   computeProductPriceCents,
   extractColorFromMetadata,
   isJunkProduct,
+  isKidsProduct,
   normalizeCategory,
   normalizeColorText,
   priceToCents
@@ -118,7 +119,13 @@ const normalizeSingleProduct = (
   const anyAvailable = variants.some(v => v.available)
   const priceCents = computeProductPriceCents(variants, p.price)
 
-  if (isJunkProduct(p, priceCents, anyAvailable)) {
+  if (
+    isJunkProduct(p, priceCents, anyAvailable) ||
+    isKidsProduct(
+      p,
+      variants.map(v => v.label)
+    )
+  ) {
     return null
   }
 

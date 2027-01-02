@@ -5,6 +5,7 @@ import {
   computeProductPriceCents,
   extractColorFromMetadata,
   isJunkProduct,
+  isKidsProduct,
   normalizeCategory,
   normalizeColorText
 } from './taxonomy'
@@ -77,6 +78,38 @@ describe('taxonomy normalization', () => {
         true
       )
     ).toBe(false)
+  })
+
+  it.each([
+    ['Girls Floral Dress', 'Girls Dresses', ['4', '5']],
+    ["Kid's Cashmere Crew", 'Sweaters', ['S', 'M']],
+    ['Toddler Ruffle Romper', '', ['2T', '3T']],
+    ['Star Baby Blanket', 'Home', ['OS']],
+    ['Ruffle Romper', '', ['2T / Pink', '3T / Pink']],
+    ['Bow Dress', '', ['3-4', '5-6']],
+    ['Bow Onesie', '', ['0-3M', '3-6M']],
+    ['Bow Coat', '', ['110', '120', '130']],
+    ['Cat Costume', '', ['80', '90', '100', '110', '120', '130']]
+  ])('hides kids’ things: %s', (title, product_type, sizes) => {
+    expect(isKidsProduct({ title, product_type }, sizes)).toBe(true)
+  })
+
+  it.each([
+    ['Bunny Girl Set', 'Cosplay', ['S', 'M']],
+    ['Logo Baby Tee', 'Tops', ['XS', 'S']],
+    ['Bat Boys Panty', 'Intimates', ['S']],
+    ['Lace Hipster', 'Boy Shorts', ['S']],
+    ['Cable Cardigan - Baby Blanket', 'Knitwear', ['XS']],
+    ['Kid Mohair Sweater', 'Knitwear', ['S']],
+    ['Bridget Dress for Adults and Girls', 'Dresses', ['3-4', '5-6', 'S']],
+    ['Leather Boot', 'Shoes', ['7M', '8M']],
+    ['Unisex Sandals', 'Shoes', ['6W 5M', '7/8W 6/7M', '6/7M', '8/9M']],
+    ['E-Gift Card', 'Gift Cards', ['10', '50', '100', '150']],
+    ['Snake Jumpsuit', 'Cosplay', ['110', '130', '150', '170', '190']],
+    ['Chain Belt', 'Accessories', ['80', '90', '100']],
+    ['Slip Dress', 'Dresses', ['0', '2', '4']]
+  ])('keeps grown-up things: %s', (title, product_type, sizes) => {
+    expect(isKidsProduct({ title, product_type }, sizes)).toBe(false)
   })
 
   it('ignores vendor dump types and infers canonical category from title/tags', () => {
