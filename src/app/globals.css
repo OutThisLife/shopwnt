@@ -16,11 +16,7 @@
 
 :root {
   --bar-inset: 0.8rem;
-  --header: 80px;
-
-  @media (width >= 64rem) {
-    --header: 48px;
-  }
+  --header: 48px;
 
   --radius: 0.625rem;
 
@@ -185,6 +181,152 @@
   @supports (corner-shape: squircle) {
     corner-shape: squircle;
     border-radius: calc(--value(integer) * 1.6px);
+  }
+}
+
+/* The header's shared dropdown. It opens out of its button, and slides and
+   resizes when the pointer moves to another one. Timings from transitions.dev. */
+@utility menu-positioner {
+  width: var(--positioner-width);
+  height: var(--positioner-height);
+  max-width: var(--available-width);
+  transition: inset 300ms cubic-bezier(0.22, 1, 0.36, 1);
+
+  &[data-instant] {
+    transition: none;
+  }
+}
+
+@utility menu-popup {
+  width: var(--popup-width, auto);
+  height: var(--popup-height, auto);
+  overflow: clip;
+  border-radius: 15px;
+  outline: 0;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow:
+    0 8px 40px rgb(0 0 0 / 0.14),
+    0 1px 4px rgb(0 0 0 / 0.06);
+  transform-origin: var(--transform-origin);
+  transition:
+    width 300ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 300ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 250ms cubic-bezier(0.22, 1, 0.36, 1),
+    scale 250ms cubic-bezier(0.22, 1, 0.36, 1);
+
+  &[data-starting-style] {
+    opacity: 0;
+    scale: 0.97;
+  }
+
+  &[data-ending-style] {
+    opacity: 0;
+    scale: 0.99;
+    transition-duration: 150ms;
+  }
+
+  &[data-instant] {
+    transition: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition-property: opacity;
+  }
+
+  .dark & {
+    box-shadow:
+      0 8px 40px rgb(0 0 0 / 0.14),
+      0 0 0 1px rgb(255 255 255 / 0.1);
+  }
+}
+
+@utility menu-viewport {
+  position: relative;
+
+  & > [data-current],
+  & > [data-previous] {
+    width: max-content;
+    max-height: calc(100dvh - var(--header) - 16px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    transition:
+      opacity 150ms,
+      translate 300ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  & > [data-previous] {
+    position: absolute;
+    inset: 0 auto auto 0;
+  }
+
+  & > [data-current][data-starting-style],
+  & > [data-previous][data-ending-style] {
+    opacity: 0;
+  }
+
+  &[data-activation-direction~='right'] > [data-current][data-starting-style],
+  &[data-activation-direction~='left'] > [data-previous][data-ending-style] {
+    translate: 10px;
+  }
+
+  &[data-activation-direction~='left'] > [data-current][data-starting-style],
+  &[data-activation-direction~='right'] > [data-previous][data-ending-style] {
+    translate: -10px;
+  }
+}
+
+/* One highlight that slides to whichever row is under the pointer. It appears in
+   place, and holds still while it fades. */
+@utility row-glide {
+  position: relative;
+  isolation: isolate;
+  anchor-scope: --row;
+
+  & [data-glide]:hover {
+    anchor-name: --row;
+  }
+
+  &::before {
+    content: '';
+    position: absolute;
+    position-anchor: --row;
+    inset: anchor(top) anchor(right) anchor(bottom) anchor(left);
+    z-index: -1;
+    display: none;
+    border-radius: var(--radius-md);
+    background: color-mix(in oklab, var(--foreground) 5%, transparent);
+    opacity: 0;
+    transition:
+      opacity 150ms,
+      display 150ms allow-discrete,
+      inset 0s 150ms;
+  }
+
+  &:has([data-glide]:hover)::before {
+    display: block;
+    opacity: 1;
+    transition:
+      opacity 100ms,
+      inset 220ms cubic-bezier(0.22, 1, 0.36, 1);
+
+    @starting-style {
+      opacity: 0;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: opacity 100ms;
+    }
+  }
+
+  @supports not (anchor-scope: --row) {
+    &::before {
+      content: none;
+    }
+
+    & [data-glide]:hover {
+      background: color-mix(in oklab, var(--foreground) 5%, transparent);
+    }
   }
 }
 

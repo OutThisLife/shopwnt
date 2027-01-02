@@ -4,7 +4,7 @@ import { useAtom, useSetAtom } from 'jotai'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { slugsAtom, storeNamesAtom } from './atoms'
-import { normalizeStoreId, storeDisplayLabel } from './store-id'
+import { normalizeStoreId, shortStoreName, storeDisplayLabel } from './store-id'
 
 /** Verifies any pasted store domain or catalog URL and adds it as a brand. */
 export function useAddBrand() {
@@ -57,10 +57,11 @@ export function useAddBrand() {
       }
 
       const resolvedSlug = json.slug
-      const label = json.name ?? storeDisplayLabel(resolvedSlug)
+      const name = json.name && shortStoreName(json.name)
+      const label = name || storeDisplayLabel(resolvedSlug)
 
-      if (json.name) {
-        setStoreNames(prev => ({ ...prev, [resolvedSlug]: json.name! }))
+      if (name) {
+        setStoreNames(prev => ({ ...prev, [resolvedSlug]: name }))
       }
 
       setSlugs(s => ({ ...s, [resolvedSlug]: true }))

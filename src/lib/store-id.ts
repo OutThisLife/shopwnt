@@ -296,6 +296,10 @@ const GENERIC_SEGMENTS = new Set([
   'en-us'
 ])
 
+/** Shop titles often carry a tagline: "MOEFLAVOR - Japanese-Inspired…". */
+export const shortStoreName = (name: string): string =>
+  name.split(/\s+[-–—|]\s+|:\s/)[0].trim() || name
+
 /** Friendly display label when no live storefront title is cached yet. */
 export const storeDisplayLabel = (id: string): string => {
   if (isShopifySlug(id)) {

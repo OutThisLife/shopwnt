@@ -27,20 +27,23 @@ export function SearchTag({ className }: { className?: string }) {
   return (
     <button
       className={cn(
-        'lg:bg-foreground/4 hover:bg-foreground/4 lg:hover:bg-foreground/7 focus-visible:ring-ring mr-1 flex cursor-pointer items-center gap-2 rounded-md px-2.5 text-base outline-hidden transition-colors duration-150 hover:transition-none focus-visible:ring-2',
+        'lg:bg-foreground/4 hover:bg-foreground/4 lg:hover:bg-foreground/7 focus-visible:ring-ring mr-1 flex cursor-pointer items-center gap-2 rounded-md px-2.5 text-base outline-hidden transition-colors duration-150 hover:transition-none focus-visible:ring-2 lg:w-[220px]',
         className
       )}
       aria-label={query ? `Search: ${query}` : 'Search'}
       onClick={() => open(true)}
       type="button">
       <Search className="size-4 shrink-0 opacity-70" />
-      {query ? (
-        <span className="max-w-32 truncate">{query}</span>
-      ) : (
-        <kbd className="text-muted-foreground pointer-events-none w-[4ch] text-center font-sans text-xs tracking-wide whitespace-nowrap max-lg:hidden">
-          {mac ? '⌘K' : 'Ctrl K'}
-        </kbd>
-      )}
+      <span
+        className={cn(
+          'truncate text-left max-lg:max-w-32 lg:flex-1',
+          !query && 'text-muted-foreground max-lg:hidden'
+        )}>
+        {query || 'Search'}
+      </span>
+      <kbd className="text-muted-foreground pointer-events-none w-[4ch] text-right font-sans text-xs tracking-wide whitespace-nowrap max-lg:hidden">
+        {mac ? '⌘K' : 'Ctrl K'}
+      </kbd>
     </button>
   )
 }

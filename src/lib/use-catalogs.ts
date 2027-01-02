@@ -17,7 +17,11 @@ import {
   pruneCachedCatalogs,
   setCachedCatalog
 } from './idb-cache'
-import { normalizeStoreId, storeDisplayLabel } from './store-id'
+import {
+  normalizeStoreId,
+  shortStoreName,
+  storeDisplayLabel
+} from './store-id'
 
 const CATALOG_STALE_MS = 3 * 60_000
 
@@ -66,15 +70,32 @@ export const catalogQuery = (queryClient: QueryClient, storeId: string) => ({
   }
 })
 
-/** A brand's products are on their way, as opposed to a quiet refresh. */
-export const useBrandLoading = (slug: string) =>
-  useIsFetching({
-    queryKey: ['catalog', normalizeStoreId(slug)],
-    predicate: ({ state }) => {
-      const data = state.data as StoreCatalog | undefined
-      return !data || !!data.partial
-    }
-  }) > 0
+/** One photo that stands for a brand, whether or not it's on. */
+export const coverQuery = (storeId: string) => ({
+  queryKey: ['cover', storeId] as const,
+  staleTime: Infinity,
+  gcTime: Infinity,
+  queryFn: async (): Promise<string | null> => {
+    const res = await fetch(`/api/cover?id=${encodeURIComponent(storeId)}`)
+    if (!res.ok) throw new Error(`No photo for ${storeId}`)
+    return res.json()
+  }
+})
+
+/** Any of these brands' products are on their way, not just a quiet refresh. */
+export const useBrandLoading = (...slugs: string[]) => {
+  const ids = slugs.map(normalizeStoreId)
+
+  return (
+    useIsFetching({
+      queryKey: ['catalog'],
+      predicate: ({ queryKey, state }) => {
+        const data = state.data as StoreCatalog | undefined
+        return ids.includes(`${queryKey[1]}`) && (!data || !!data.partial)
+      }
+    }) > 0
+  )
+}
 
 /** Stable, so `catalogs` keeps its identity until a catalog really changes. */
 const combineCatalogs = (results: UseQueryResult<StoreCatalog>[]) => ({
@@ -174,8 +195,9 @@ export function useStoreCatalogs(
       let changed = false
       const next = { ...prev }
       for (const c of catalogs) {
-        if (c.store.name && next[c.store.id] !== c.store.name) {
-          next[c.store.id] = c.store.name
+        const name = shortStoreName(c.store.name)
+        if (name && next[c.store.id] !== name) {
+          next[c.store.id] = name
           changed = true
         }
       }
