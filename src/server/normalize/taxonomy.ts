@@ -54,6 +54,60 @@ export const isJunkProduct = (
   return false
 }
 
+/** "Baby blanket" after a dash or slash is a colour name. */
+const KIDS_TITLE_RE =
+  /\b(?:kids'?|kid's|children's|toddlers?|tweens?|infants?|newborns?|little\s(?:girl|boy)s?)(?!\w)|(?<![-/–]\s)\bbaby\sblanket\b/i
+
+const KIDS_TYPE_RE =
+  /^(?:little\s+)?(?:girls?|boys?(?![\s-]*short)|tweens?|kids?|toddlers?|baby\s*(?:&|and)\s*toddler)\b/i
+
+const KIDS_AGE_RE =
+  /^\d{1,2}(?:\s*[-/]\s*\d{1,2})?\s*(?:t|y|yrs?|years?|mos?|months?)$/i
+
+const ADULT_LETTER_RE = /^(?:x{0,3}s|m|x{0,4}l|\dxl?|small|medium|large)$/i
+
+/**
+ * Sizes that are only for kids as a run: 3-4 and 5-6, 0-3M and 3-6M, or heights
+ * in cm. Belts stop short of 130, and 6/7M is a men's shoe.
+ */
+const isKidsRun = (sizes: string[]): boolean => {
+  const ranges = sizes.flatMap(s => {
+    const m = /^(\d{1,2})\s*[-/]\s*(\d{1,2})\s*(m?)$/i.exec(s)
+    return m ? [{ from: +m[1], span: +m[2] - +m[1], months: !!m[3] }] : []
+  })
+  const years = ranges.filter(r => r.span === 1 && !r.months)
+  const months = ranges.filter(r => r.span === 3 && r.from % 3 === 0)
+  const numbers = sizes.filter(s => /^\d+$/.test(s)).map(Number)
+  const isHeights =
+    numbers.length > 1 &&
+    numbers.every(n => n >= 80 && n <= 160 && n % 10 === 0) &&
+    (Math.min(...numbers) >= 100 || Math.max(...numbers) >= 130)
+
+  return (
+    (years.length > 1 && Math.min(...years.map(r => r.from)) <= 4) ||
+    months.length > 1 ||
+    isHeights
+  )
+}
+
+/**
+ * Kids' clothes. Never read off plain "girl", "baby" or "boy" in a title, or off
+ * tags: those are baby tees, boy shorts and bunny girls.
+ */
+export const isKidsProduct = (
+  p: Pick<Product, 'title' | 'product_type'>,
+  variantLabels: string[]
+): boolean => {
+  if (KIDS_TITLE_RE.test(p.title)) return true
+  if (KIDS_TYPE_RE.test(`${p.product_type ?? ''}`.trim())) return true
+
+  const sizes = [
+    ...new Set(variantLabels.flatMap(l => l.split(' / ')).map(l => l.trim()))
+  ]
+  if (sizes.some(s => ADULT_LETTER_RE.test(s))) return false
+  return sizes.some(s => KIDS_AGE_RE.test(s)) || isKidsRun(sizes)
+}
+
 /** Vendor dump types that carry zero real category signal and should be ignored. */
 const VENDOR_DUMP_TYPE_RE =
   /^(?:womens?\s*apparel|mens?\s*(?:apparel|n\/a)|apparel|clothing|rtw|ready[- ]to[- ]wear|bundle|surprise|general|default|all|new|new\s*arrivals?|sale|clearance|featured|shop\s*all|merch|product|products|other|misc|miscellaneous|n\/a|none|unisex|women|men|womens|mens|collections?)$/i
