@@ -3,7 +3,8 @@ import { atomWithStorage, selectAtom } from 'jotai/utils'
 import type { SetStateAction } from 'react'
 import { sizeKey } from '~/server/normalize/sizes'
 import type { FacetGroup } from './catalog-index'
-import { normalizeStoreId } from './store-id'
+import { parseSearchScope } from './search-scope'
+import { normalizeStoreId, storeDisplayLabel } from './store-id'
 
 export type SortField = 'price' | 'arrived' | 'revised'
 export type SortDir = 'ASC' | 'DESC'
@@ -106,12 +107,26 @@ export const storeNamesAtom = atomWithStorage<Record<string, string>>(
   DEFAULT_STORE_NAMES
 )
 
+const sameList = (a: string[] | null, b: string[] | null) =>
+  a === b ||
+  (!!a && !!b && a.length === b.length && a.every((s, i) => s === b[i]))
+
 /** Stable catalog membership; toggling one brand must not redraw every row. */
 export const brandSlugsAtom = selectAtom(
   slugsAtom,
   value => Object.keys(value),
-  (a, b) => a.length === b.length && a.every((slug, i) => slug === b[i])
+  sameList
 )
+
+/** A to Z and nothing else, so a brand is always where she left it. */
+export const brandOrderAtom = atom(get => {
+  const names = get(storeNamesAtom)
+  const label = (slug: string) => names[slug] ?? storeDisplayLabel(slug)
+
+  return [...get(brandSlugsAtom)].sort((a, b) =>
+    label(a).localeCompare(label(b))
+  )
+})
 
 const perKey = <A, T>(id: (arg: A) => string, create: (arg: A) => T) => {
   const made = new Map<string, T>()
@@ -137,12 +152,48 @@ export const brandActiveAtom = perKey(
   (slug: string) =>
     atom(
       get => !!get(slugsAtom)[slug],
-      (get, set) =>
-        set(slugsAtom, current => ({
-          ...current,
-          [slug]: !get(slugsAtom)[slug]
-        }))
+      (get, set) => {
+        set(searchAtom, get(searchTermsAtom))
+        set(slugsAtom, all => ({ ...all, [slug]: !all[slug] }))
+      }
     )
+)
+
+const storeIds = (slugs: string[]) =>
+  slugs.map(normalizeStoreId).filter(Boolean).sort()
+
+const beforeOnlyAtom = atom<Record<string, boolean> | null>(null)
+
+/** The one brand that's on, if it's the only one. Asking twice goes back. */
+export const onlyBrandAtom = atom(
+  get => {
+    const all = get(slugsAtom)
+    const on = Object.keys(all).filter(slug => all[slug])
+
+    return {
+      slug: on.length === 1 ? on[0] : null,
+      canUndo: get(beforeOnlyAtom) !== null
+    }
+  },
+  (get, set, slug: string) => {
+    const all = get(slugsAtom)
+    const only = get(onlyBrandAtom).slug
+    const before = get(beforeOnlyAtom)
+    const back = only === slug ? before : null
+
+    // Hopping from one brand to the next still goes back to where she began.
+    if (!only) set(beforeOnlyAtom, all)
+    if (back) set(beforeOnlyAtom, null)
+
+    set(searchAtom, get(searchTermsAtom))
+
+    set(
+      slugsAtom,
+      Object.fromEntries(
+        Object.keys(all).map(s => [s, back ? !!back[s] : s === slug])
+      )
+    )
+  }
 )
 
 /**
@@ -150,16 +201,35 @@ export const brandActiveAtom = perKey(
  * and first paint render immediately at 0ms.
  */
 export const activeSlugsAtom = atom(get =>
-  Object.entries(get(slugsAtom))
-    .filter(([, v]) => v)
-    .map(([k]) => normalizeStoreId(k))
-    .filter(Boolean)
-    .sort()
+  storeIds(Object.keys(get(slugsAtom)).filter(k => get(slugsAtom)[k]))
 )
 
 export const sortAtom = atomWithStorage<SortId>('shopwnt:sort', 'newest')
 
 export const searchAtom = atom('')
+
+const searchScopeAtom = atom(get =>
+  parseSearchScope(
+    get(searchAtom),
+    get(brandSlugsAtom),
+    get(storeNamesAtom)
+  )
+)
+
+/** The search without its `brand:` part. */
+export const searchTermsAtom = atom(get => get(searchScopeAtom).terms)
+
+/** Brands the search names, on or off. Null when it doesn't name any. */
+export const scopedSlugsAtom = selectAtom(
+  searchScopeAtom,
+  ({ slugs }) => slugs && storeIds(slugs),
+  sameList
+)
+
+/** The brands whose products are on screen. */
+export const shownSlugsAtom = atom(
+  get => get(scopedSlugsAtom) ?? get(activeSlugsAtom)
+)
 
 /** Selected canonical facet values, keyed by facet key (availability, category, size, color, price). */
 type Facets = Record<string, string[]>
@@ -281,6 +351,9 @@ export const facetCountAtom = atom(get => {
   const base = Object.values(get(facetsAtom)).reduce((n, v) => n + v.length, 0)
   return base + (get(mySizesActiveAtom) ? 1 : 0)
 })
+
+/** How the last search was read, when it had typos. */
+export const correctedSearchAtom = atom<string | null>(null)
 
 /** Live facet groups computed in <3ms by ShopClient's typed-array index. */
 export const liveFacetsAtom = atom<FacetGroup[]>([])

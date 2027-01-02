@@ -5,7 +5,6 @@ import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { SlidersHorizontal } from 'lucide-react'
 import { memo, useMemo, useState } from 'react'
 import {
-  activeSlugsAtom,
   facetCountAtom,
   facetsAtom,
   facetValueAtom,
@@ -15,11 +14,10 @@ import {
   mySizeKeysAtom,
   mySizesActiveAtom,
   mySizesAtom,
+  shownSlugsAtom,
   type MySizesProfile
 } from '~/lib'
-import { useHoverOpen } from '~/lib/use-hover-open'
 import { useHydrated } from '~/lib/use-hydrated'
-import { cn } from '~/lib/utils'
 import {
   ALPHA_ORDER,
   DRESS_US_ORDER,
@@ -28,13 +26,12 @@ import {
 } from '~/server/normalize/sizes'
 import { Button } from './ui/button'
 import {
-  DROPDOWN_PANEL,
   DropdownHeading,
   DropdownMeta,
   DropdownNotice,
   DropdownRow
 } from './ui/dropdown'
-import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
+import { MenuTrigger } from './ui/popover'
 
 const COMMON_BRA_SIZES = [
   '30A',
@@ -76,13 +73,9 @@ const FacetOption = memo(function FacetOption({
   const [active, toggle] = useAtom(facetValueAtom({ key: facetKey, value }))
 
   return (
-    <DropdownRow
-      active={active}
-      className={cn(chip && 'min-w-[36px] justify-center')}
-      dim={!count}
-      onClick={toggle}>
+    <DropdownRow active={active} chip={chip} dim={!count} onClick={toggle}>
       {label}
-      {!chip && <DropdownMeta active={active}>{count}</DropdownMeta>}
+      {!chip && <DropdownMeta>{count}</DropdownMeta>}
     </DropdownRow>
   )
 })
@@ -91,7 +84,10 @@ function MySizesEditor({ onDone }: { onDone: () => void }) {
   const [profile, setProfile] = useAtom(mySizesAtom)
 
   const toggleVal = (
-    field: keyof Pick<MySizesProfile, 'alpha' | 'dress' | 'waist' | 'bra' | 'shoe'>,
+    field: keyof Pick<
+      MySizesProfile,
+      'alpha' | 'dress' | 'waist' | 'bra' | 'shoe'
+    >,
     val: string
   ) => {
     setProfile(prev => {
@@ -106,7 +102,10 @@ function MySizesEditor({ onDone }: { onDone: () => void }) {
   }
 
   const sections: {
-    field: keyof Pick<MySizesProfile, 'alpha' | 'dress' | 'waist' | 'bra' | 'shoe'>
+    field: keyof Pick<
+      MySizesProfile,
+      'alpha' | 'dress' | 'waist' | 'bra' | 'shoe'
+    >
     label: string
     options: readonly string[]
   }[] = [
@@ -118,7 +117,7 @@ function MySizesEditor({ onDone }: { onDone: () => void }) {
   ]
 
   return (
-    <div className="flex flex-col gap-4 p-3">
+    <div className="row-glide flex w-[min(52rem,calc(100vw-24px))] flex-col gap-4 p-3">
       <div className="flex items-center justify-between">
         <p className="text-sm font-medium">My Sizes</p>
         <Button
@@ -139,19 +138,13 @@ function MySizesEditor({ onDone }: { onDone: () => void }) {
             {sec.options.map(opt => {
               const selected = profile[sec.field].includes(opt)
               return (
-                <button
-                  aria-pressed={selected}
-                  className={cn(
-                    'h-6 min-w-7 rounded-md border px-2 text-xs font-medium transition-colors',
-                    selected
-                      ? 'border-primary bg-primary/12 text-primary'
-                      : 'border-border/80 hover:bg-accent/60 text-foreground/80'
-                  )}
+                <DropdownRow
+                  active={selected}
+                  chip
                   key={opt}
-                  onClick={() => toggleVal(sec.field, opt)}
-                  type="button">
+                  onClick={() => toggleVal(sec.field, opt)}>
                   {opt}
-                </button>
+                </DropdownRow>
               )
             })}
           </div>
@@ -192,15 +185,20 @@ function MySizesEditor({ onDone }: { onDone: () => void }) {
   )
 }
 
-export function FacetFilter({ className }: { className?: string }) {
-  const brands = useAtomValue(activeSlugsAtom)
+/** Filters she picked. In stock is on from the start, so it doesn't count. */
+function useFilterCount() {
   const all = useAtomValue(facetCountAtom)
   const picked = useAtomValue(facetsAtom)
   // Saved in the browser, so the server can't know them.
-  const count = !useHydrated()
-    ? 0
-    : all -
-    (picked.availability?.filter(v => v !== 'in_stock').length ?? 0)
+  const hydrated = useHydrated()
+
+  return hydrated
+    ? all - (picked.availability?.filter(v => v !== 'in_stock').length ?? 0)
+    : 0
+}
+
+function FacetPanel() {
+  const count = useFilterCount()
   const facets = useAtomValue(liveFacetsAtom)
   const loading = useIsFetching({ queryKey: ['catalog'] }) > 0
   const clearFacets = useSetAtom(facetsAtom)
@@ -213,9 +211,7 @@ export function FacetFilter({ className }: { className?: string }) {
     includeUnknownSizesAtom
   )
 
-  const [open, setOpen] = useState(false)
   const [editingMySizes, setEditingMySizes] = useState(false)
-  const hover = useHoverOpen(open, setOpen)
 
   // The header already has sale and new.
   const groups = useMemo(
@@ -230,10 +226,6 @@ export function FacetFilter({ className }: { className?: string }) {
         .filter(f => f.values.length > 0),
     [facets]
   )
-
-  if (!brands.length) {
-    return null
-  }
 
   const toggleMySizes = () => {
     if (!mySizeKeys.length) {
@@ -250,108 +242,108 @@ export function FacetFilter({ className }: { className?: string }) {
     setMySizesActive(false)
   }
 
+  if (editingMySizes) {
+    return (
+      <MySizesEditor
+        onDone={() => {
+          setEditingMySizes(false)
+          if (mySizeKeys.length > 0) setMySizesActive(true)
+        }}
+      />
+    )
+  }
+
   return (
-    <Popover
-      onOpenChange={next => {
-        setOpen(next)
-        if (!next) setEditingMySizes(false)
-      }}
-      open={open}>
-      <PopoverTrigger asChild {...hover.trigger}>
-        <Button className={cn('gap-2', className)} variant="ghost">
-          <SlidersHorizontal className="size-4 opacity-70" />
-          <span>Filter</span>
-          {/* Always there, so the first filter moves nothing. */}
-          <span className="text-muted-foreground -ml-1 w-[1ch] text-left">
-            {count || ''}
-          </span>
-        </Button>
-      </PopoverTrigger>
+    <div className="row-glide flex w-[min(52rem,calc(100vw-24px))] flex-col gap-3 p-2">
+      <div className="flex flex-wrap items-center gap-x-1 gap-y-1">
+        <DropdownRow active={mySizesActive} chip onClick={toggleMySizes}>
+          My sizes
+        </DropdownRow>
+        <DropdownRow
+          className="text-muted-foreground"
+          onClick={() => setEditingMySizes(true)}>
+          Edit
+        </DropdownRow>
+        <DropdownRow
+          className="text-muted-foreground ml-auto disabled:invisible"
+          disabled={!count}
+          onClick={clearAll}>
+          Clear filters
+        </DropdownRow>
+      </div>
 
-      <PopoverContent
-        align="center"
-        className={cn(DROPDOWN_PANEL, 'w-[min(52rem,calc(100vw-24px))]')}
-        sideOffset={6}
-        {...hover.content}>
-        {editingMySizes ? (
-          <MySizesEditor
-            onDone={() => {
-              setEditingMySizes(false)
-              if (mySizeKeys.length > 0) setMySizesActive(true)
-            }}
-          />
-        ) : (
-          <div className="flex flex-col gap-3 p-2">
-            <div className="flex flex-wrap items-center gap-x-1 gap-y-1">
-              <DropdownRow active={mySizesActive} onClick={toggleMySizes}>
-                My sizes
-              </DropdownRow>
-              <DropdownRow
-                className="text-muted-foreground"
-                onClick={() => setEditingMySizes(true)}>
-                Edit
-              </DropdownRow>
-              <DropdownRow
-                className="text-muted-foreground ml-auto disabled:invisible"
-                disabled={!count}
-                onClick={clearAll}>
-                Clear filters
-              </DropdownRow>
-            </div>
-
-            {loading && !facets.length ? (
-              <DropdownNotice busy>Reading catalogs…</DropdownNotice>
-            ) : (
-              <div className="gap-6 [columns:4_9.5rem]">
-                {groups.map(f => (
-                  <section
-                    className="mb-5 break-inside-avoid"
-                    key={`${f.key}-${f.family ?? f.label}`}>
-                    <DropdownHeading>{f.label}</DropdownHeading>
-                    <div
-                      className={
-                        f.key === 'size' ? 'flex flex-wrap' : 'flex flex-col'
-                      }>
-                      {f.values.map(v => (
-                        <FacetOption
-                          chip={f.key === 'size'}
-                          count={v.count}
-                          facetKey={f.key}
-                          key={v.value}
-                          label={v.label}
-                          value={v.value}
-                        />
-                      ))}
-                    </div>
-                  </section>
+      {loading && !facets.length ? (
+        <DropdownNotice busy>Reading catalogs…</DropdownNotice>
+      ) : (
+        <div className="[columns:4_9.5rem] gap-6">
+          {groups.map(f => (
+            <section
+              className="mb-5 break-inside-avoid"
+              key={`${f.key}-${f.family ?? f.label}`}>
+              <DropdownHeading>{f.label}</DropdownHeading>
+              <div
+                className={
+                  f.key === 'size'
+                    ? 'flex flex-wrap gap-0.5'
+                    : 'flex flex-col items-start gap-0.5'
+                }>
+                {f.values.map(v => (
+                  <FacetOption
+                    chip={f.key === 'size'}
+                    count={v.count}
+                    facetKey={f.key}
+                    key={v.value}
+                    label={v.label}
+                    value={v.value}
+                  />
                 ))}
               </div>
-            )}
+            </section>
+          ))}
+        </div>
+      )}
 
-            <div className="text-muted-foreground flex flex-wrap gap-x-5 gap-y-2 px-2.5 pb-1 text-sm">
-              <label className="hover:text-foreground flex cursor-pointer items-center gap-2">
-                <input
-                  checked={includeEquivalents}
-                  className="accent-primary"
-                  onChange={e => setIncludeEquivalents(e.target.checked)}
-                  type="checkbox"
-                />
-                Match equivalent sizes
-              </label>
-              <label className="hover:text-foreground flex cursor-pointer items-center gap-2">
-                <input
-                  checked={includeUnknownSizes}
-                  className="accent-primary"
-                  onChange={e => setIncludeUnknownSizes(e.target.checked)}
-                  type="checkbox"
-                />
-                Show items with no size listed
-              </label>
-            </div>
-          </div>
-        )}
-      </PopoverContent>
-    </Popover>
+      <div className="text-muted-foreground flex flex-wrap gap-x-5 gap-y-2 px-2.5 pb-1 text-sm">
+        <label className="hover:text-foreground flex cursor-pointer items-center gap-2">
+          <input
+            checked={includeEquivalents}
+            className="accent-primary"
+            onChange={e => setIncludeEquivalents(e.target.checked)}
+            type="checkbox"
+          />
+          Match equivalent sizes
+        </label>
+        <label className="hover:text-foreground flex cursor-pointer items-center gap-2">
+          <input
+            checked={includeUnknownSizes}
+            className="accent-primary"
+            onChange={e => setIncludeUnknownSizes(e.target.checked)}
+            type="checkbox"
+          />
+          Show items with no size listed
+        </label>
+      </div>
+    </div>
+  )
+}
+
+export function FacetFilter({ className }: { className?: string }) {
+  const brands = useAtomValue(shownSlugsAtom)
+  const count = useFilterCount()
+
+  if (!brands.length) {
+    return null
+  }
+
+  return (
+    <MenuTrigger className={className} panel={FacetPanel}>
+      <SlidersHorizontal className="size-4 opacity-70" />
+      <span>Filter</span>
+      {/* Always there, so the first filter moves nothing. */}
+      <span className="text-muted-foreground -ml-1 w-[1ch] text-left">
+        {count || ''}
+      </span>
+    </MenuTrigger>
   )
 }
 

@@ -23,6 +23,7 @@ function Command({
 }
 
 function CommandInput({
+  children,
   className,
   wrapperClassName,
   ...props
@@ -43,12 +44,13 @@ function CommandInput({
       <SearchIcon className="size-4 shrink-0 opacity-50" />
       <CommandPrimitive.Input
         className={cn(
-          'placeholder:text-muted-foreground flex h-10 w-full rounded-md bg-transparent py-3 text-sm outline-hidden disabled:cursor-not-allowed disabled:opacity-50',
+          'placeholder:text-muted-foreground flex h-10 w-full min-w-0 rounded-md bg-transparent py-3 text-sm outline-hidden disabled:cursor-not-allowed disabled:opacity-50',
           className
         )}
         data-slot="command-input"
         {...props}
       />
+      {children}
     </div>
   )
 }
@@ -113,8 +115,25 @@ function CommandItem({
   )
 }
 
+/** An item that can be on. Only its name fills, so the cursor still shows. */
+function CommandChoice({
+  active,
+  ...props
+}: React.ComponentProps<'span'> & { active: boolean }) {
+  return (
+    <span
+      className={cn(
+        '-mx-1.5 -my-0.5 inline-block rounded-md px-1.5 py-0.5',
+        active && 'bg-primary text-primary-foreground'
+      )}
+      {...props}
+    />
+  )
+}
+
 export {
   Command,
+  CommandChoice,
   CommandInput,
   CommandList,
   CommandEmpty,

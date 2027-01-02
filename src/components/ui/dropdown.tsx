@@ -1,6 +1,5 @@
 'use client'
 
-import { Check } from 'lucide-react'
 import type * as React from 'react'
 import { cn } from '~/lib/utils'
 import { Loader } from './loader'
@@ -10,45 +9,37 @@ import { Loader } from './loader'
  *
  * Sort, Brands and Filters are one control wearing different data, so the
  * metrics live here rather than being typed out per file and drifting apart.
- * Selection is a row's own fill — no tick — which keeps the right edge free
- * for a count or a spinner.
+ * Rows stay plain: what's on is solid pink, and the only other fill is the one
+ * highlight that follows the pointer (`row-glide`, after beUI's menus).
  */
-
-/** Panel surface. Callers add their own max-width. */
-export const DROPDOWN_PANEL =
-  'rounded-[15px] max-h-[calc(100dvh-var(--header)-16px)] w-auto overflow-y-auto overscroll-contain border-0 bg-popover p-0 shadow-[0_8px_40px_rgb(0_0_0/0.14),0_1px_4px_rgb(0_0_0/0.06)] dark:ring-1 dark:ring-white/10'
 
 export function DropdownRow({
   active,
+  chip = false,
   className,
   dim = false,
   ...props
-}: React.ComponentProps<'button'> & { active?: boolean; dim?: boolean }) {
+}: React.ComponentProps<'button'> & {
+  active?: boolean
+  /** Short enough to sit side by side. */
+  chip?: boolean
+  dim?: boolean
+}) {
   return (
     <button
       aria-pressed={active}
       className={cn(
         'focus-visible:ring-ring flex min-h-[32px] cursor-pointer items-center gap-2 rounded-md px-2.5 text-left text-base whitespace-nowrap outline-hidden transition-colors duration-150 hover:transition-none focus-visible:ring-2 focus-visible:ring-inset',
         active
-          ? 'bg-primary/10 text-primary'
-          : 'hover:bg-foreground/4 active:bg-foreground/7',
-        dim && !active && 'text-muted-foreground/60',
+          ? 'bg-primary text-primary-foreground'
+          : 'active:bg-foreground/4',
+        chip && 'min-w-[36px] justify-center',
+        dim && !active && 'opacity-60',
         className
       )}
+      data-glide=""
       type="button"
       {...props}
-    />
-  )
-}
-
-/** A row's tick, holding its column whether or not the row is on. */
-export function DropdownCheck({ active }: { active?: boolean }) {
-  return (
-    <Check
-      className={cn(
-        'text-primary size-3.5 shrink-0 transition-opacity',
-        active ? 'opacity-100' : 'opacity-0'
-      )}
     />
   )
 }
@@ -66,17 +57,15 @@ export function DropdownHeading({
   )
 }
 
-/** Trailing count / meta on a row, muted against the row's own state. */
+/** Trailing count / meta on a row. */
 export function DropdownMeta({
-  active = false,
   className,
   ...props
-}: React.ComponentProps<'span'> & { active?: boolean }) {
+}: React.ComponentProps<'span'>) {
   return (
     <span
       className={cn(
-        'text-sm',
-        active ? 'text-primary/70' : 'text-muted-foreground',
+        'text-muted-foreground in-aria-pressed:text-inherit text-sm tabular-nums',
         className
       )}
       {...props}
@@ -105,7 +94,9 @@ export function DropdownColumn({
   className,
   ...props
 }: React.ComponentProps<'div'>) {
-  return <div className={cn('flex flex-col p-2', className)} {...props} />
+  return (
+    <div className={cn('row-glide flex flex-col gap-0.5 p-2', className)} {...props} />
+  )
 }
 
 /** Stands in for the columns while loading, or when there's nothing to show. */

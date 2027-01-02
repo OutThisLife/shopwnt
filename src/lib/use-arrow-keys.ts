@@ -9,7 +9,9 @@ const STEPS: Record<string, [number, number]> = {
   ArrowDown: [0, 1]
 }
 
-const CONTROLS = 'a[href], button:not(:disabled), input, select'
+/** `data-aside` is a second action on a control. Tab still gets there. */
+const CONTROLS =
+  'a[href], button:not(:disabled, [data-aside]), input, select'
 export const CARDS = '[data-card]'
 const TOOLBAR = '[data-slot="toolbar"]'
 
@@ -78,9 +80,7 @@ export function useArrowKeys() {
         return
 
       const active = document.activeElement as HTMLElement
-      const menu = document.querySelector(
-        '[data-slot="popover-content"][data-state="open"]'
-      )
+      const menu = document.querySelector('[data-slot="menu"][data-open]')
       const typing = active.matches('input:not([type="checkbox"]), textarea')
       if (active.matches('select') || (typing && (!menu || step[0]))) return
 
@@ -101,7 +101,7 @@ export function useArrowKeys() {
         if (inGrid && step[1] < 0)
           next =
             document.querySelector<HTMLElement>(
-              `${TOOLBAR} [aria-pressed="true"]`
+              `${TOOLBAR} button:not(:disabled)`
             ) ?? undefined
         else if (scope.matches(TOOLBAR) && step[1] > 0)
           next = firstInView(within(main, CARDS))

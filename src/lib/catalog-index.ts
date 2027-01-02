@@ -8,6 +8,14 @@ import type {
 } from './catalog-types'
 import type { SortId } from './atoms'
 import {
+  buildLexicon,
+  readSearch,
+  SLANG,
+  wordTest,
+  type Lexicon
+} from './search-words'
+import { shortStoreName } from './store-id'
+import {
   SIZE_FAMILY_DISPLAY_ORDER,
   SIZE_FAMILY_LABELS,
   compareCanonicalSizes,
@@ -125,7 +133,8 @@ export const buildCatalogIndex = (catalogs: StoreCatalog[]): CatalogIndex => {
   let cursor = 0
   for (let c = 0; c < catalogs.length; c++) {
     const cat = catalogs[c]
-    stores[c] = cat.store
+    const store = { ...cat.store, name: shortStoreName(cat.store.name) }
+    stores[c] = store
     const catItems = cat.items
 
     for (let j = 0; j < catItems.length; j++) {
@@ -154,7 +163,7 @@ export const buildCatalogIndex = (catalogs: StoreCatalog[]): CatalogIndex => {
 
       items[i] = {
         product,
-        store: cat.store,
+        store,
         priceBucketIdx: priceBucketIndex(product.priceCents)
       }
       priceCents[i] = product.priceCents
@@ -243,7 +252,11 @@ const QUERY_CATEGORY_WORDS: Record<string, CanonicalCategory> = {
   bag: 'Bags',
   bags: 'Bags',
   accessory: 'Accessories',
-  accessories: 'Accessories'
+  accessories: 'Accessories',
+  purse: 'Bags',
+  purses: 'Bags',
+  handbag: 'Bags',
+  handbags: 'Bags'
 }
 
 /**
@@ -329,6 +342,29 @@ const EXPLICIT_QUERY_ALPHA = new Set([
   'medium',
   'large'
 ])
+
+/** Words the parser understands whether or not a product uses them. */
+const KNOWN_WORDS: ReadonlySet<string> = new Set([
+  ...Object.keys(QUERY_CATEGORY_WORDS),
+  ...Object.keys(STRICT_QUERY_COLORS),
+  ...EXPLICIT_QUERY_ALPHA,
+  ...SLANG,
+  ...'size one under below max over above min sale stock instock available'.split(
+    ' '
+  )
+])
+
+const lexicons = new WeakMap<CatalogIndex, Lexicon>()
+
+/** Only built once she searches, then kept with its index. */
+const lexiconOf = (index: CatalogIndex): Lexicon => {
+  const kept = lexicons.get(index)
+  if (kept) return kept
+
+  const made = buildLexicon(index.items.map(i => i.product.searchHay))
+  lexicons.set(index, made)
+  return made
+}
 
 /**
  * Smart natural-language search parser:
@@ -505,6 +541,8 @@ export interface QueryResult {
   totalCount: number
   facets: FacetGroup[]
   parsedQuery: ParsedQuery
+  /** The search with its typos fixed, when it had any. */
+  corrected: string | null
 }
 
 const variantMatches = (
@@ -579,7 +617,12 @@ export const queryCatalogIndex = (
   index: CatalogIndex,
   params: QueryParams
 ): QueryResult => {
-  const parsedQuery = parseSmartQuery(params.search)
+  // With no products in yet, every word would look like a typo.
+  const read =
+    params.search && index.items.length
+      ? readSearch(params.search, lexiconOf(index), KNOWN_WORDS)
+      : { text: params.search, corrected: false }
+  const parsedQuery = parseSmartQuery(read.text)
   const order = index.orders[params.sort] ?? index.orders.newest
   const n = index.items.length
 
@@ -643,7 +686,7 @@ export const queryCatalogIndex = (
 
   const minQPrice = parsedQuery.minPriceCents
   const maxQPrice = parsedQuery.maxPriceCents
-  const tokens = parsedQuery.tokens
+  const tests = parsedQuery.tokens.map(wordTest)
   const seenSizeKeys = new Set<string>()
 
   for (let pos = 0; pos < n; pos++) {
@@ -655,16 +698,7 @@ export const queryCatalogIndex = (
     if (maxQPrice !== null && (p.priceCents <= 0 || p.priceCents > maxQPrice)) {
       continue
     }
-    if (tokens.length > 0) {
-      let textOk = true
-      for (let t = 0; t < tokens.length; t++) {
-        if (!p.searchHay.includes(tokens[t])) {
-          textOk = false
-          break
-        }
-      }
-      if (!textOk) continue
-    }
+    if (!tests.every(test => test(p.searchHay))) continue
 
     const passCategory =
       !activeCategorySet ||
@@ -887,6 +921,7 @@ export const queryCatalogIndex = (
     indices: Int32Array.from(matchedIndices),
     totalCount: matchedIndices.length,
     facets,
-    parsedQuery
+    parsedQuery,
+    corrected: read.corrected ? read.text : null
   }
 }

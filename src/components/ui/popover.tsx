@@ -1,48 +1,57 @@
 'use client'
 
-import * as PopoverPrimitive from '@radix-ui/react-popover'
+import { Popover } from '@base-ui/react/popover'
 import type * as React from 'react'
 import { cn } from '~/lib/utils'
+import { Button } from './button'
 
-function Popover({
-  ...props
-}: React.ComponentProps<typeof PopoverPrimitive.Root>) {
-  return <PopoverPrimitive.Root data-slot="popover" {...props} />
-}
+/**
+ * The header's one dropdown. Brands, sort and filter all open the same panel,
+ * so moving between them slides and resizes it instead of swapping popups.
+ */
+const menu = Popover.createHandle<React.ComponentType>()
 
-function PopoverTrigger({
-  ...props
-}: React.ComponentProps<typeof PopoverPrimitive.Trigger>) {
-  return <PopoverPrimitive.Trigger data-slot="popover-trigger" {...props} />
-}
+export const closeMenu = () => menu.close()
 
-function PopoverContent({
+export function MenuTrigger({
   className,
-  align = 'center',
-  sideOffset = 4,
+  panel,
   ...props
-}: React.ComponentProps<typeof PopoverPrimitive.Content>) {
+}: React.ComponentProps<typeof Button> & { panel: React.ComponentType }) {
   return (
-    <PopoverPrimitive.Portal>
-      <PopoverPrimitive.Content
-        align={align}
-        className={cn(
-          'text-popover-foreground data-[state=closed]:animate-out data-[state=open]:animate-in data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 z-50 w-72 origin-(--radix-popover-content-transform-origin) rounded-md border p-4 outline-hidden',
-          className
-        )}
-        collisionPadding={12}
-        data-slot="popover-content"
-        sideOffset={sideOffset}
-        {...props}
-      />
-    </PopoverPrimitive.Portal>
+    <Popover.Trigger
+      closeDelay={220}
+      delay={120}
+      handle={menu}
+      openOnHover
+      payload={panel}
+      render={
+        <Button className={cn('gap-2', className)} variant="ghost" {...props} />
+      }
+    />
   )
 }
 
-function PopoverAnchor({
-  ...props
-}: React.ComponentProps<typeof PopoverPrimitive.Anchor>) {
-  return <PopoverPrimitive.Anchor data-slot="popover-anchor" {...props} />
+export function Menu() {
+  return (
+    <Popover.Root handle={menu}>
+      {({ payload: Panel }) => (
+        <Popover.Portal>
+          <Popover.Positioner
+            align="start"
+            className="menu-positioner z-50"
+            collisionPadding={12}
+            // Like the header, so scrolling underneath never moves it.
+            positionMethod="fixed"
+            sideOffset={6}>
+            <Popover.Popup className="menu-popup" data-slot="menu">
+              <Popover.Viewport className="menu-viewport">
+                {Panel && <Panel />}
+              </Popover.Viewport>
+            </Popover.Popup>
+          </Popover.Positioner>
+        </Popover.Portal>
+      )}
+    </Popover.Root>
+  )
 }
-
-export { Popover, PopoverAnchor, PopoverTrigger, PopoverContent }

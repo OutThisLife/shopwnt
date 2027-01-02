@@ -24,7 +24,7 @@ import Item from '~/components/Item'
 import { Button } from '~/components/ui/button'
 import { urlSyncReadyAtom } from '~/components/url-sync'
 import {
-  activeSlugsAtom,
+  correctedSearchAtom,
   facetCountAtom,
   facetsAtom,
   getSortOption,
@@ -35,6 +35,9 @@ import {
   mySizesActiveAtom,
   mySizesAtom,
   searchAtom,
+  searchTermsAtom,
+  shownSlugsAtom,
+  slugsAtom,
   sortAtom,
   type StoreCatalog
 } from '~/lib'
@@ -72,7 +75,7 @@ export function ShopClient({
   initialCatalogs?: StoreCatalog[]
   initialStoreIds?: string[]
 }) {
-  const atomSlugs = useAtomValue(activeSlugsAtom)
+  const atomSlugs = useAtomValue(shownSlugsAtom)
   // The server can't see the URL's search or saved sizes, so the first paint
   // shows `initialCatalogs` unfiltered, and those settings apply after it.
   const urlReady = useAtomValue(urlSyncReadyAtom)
@@ -81,7 +84,9 @@ export function ShopClient({
   const slugs = !live && painted.length ? painted : atomSlugs
   const atomSort = useAtomValue(sortAtom)
   const sortId = live ? atomSort : 'newest'
-  const atomSearch = useAtomValue(searchAtom)
+  const atomSearch = useAtomValue(searchTermsAtom)
+  const setSearch = useSetAtom(searchAtom)
+  const brandCount = Object.keys(useAtomValue(slugsAtom)).length
   const search = live ? atomSearch : ''
   const atomFacets = useAtomValue(facetsAtom)
   const facets = live ? atomFacets : NO_FACETS
@@ -95,6 +100,7 @@ export function ShopClient({
   const includeEquivalents = useAtomValue(includeEquivalentsAtom)
   const includeUnknownSizes = useAtomValue(includeUnknownSizesAtom)
   const setLiveFacets = useSetAtom(liveFacetsAtom)
+  const setCorrected = useSetAtom(correctedSearchAtom)
 
   const lastSeen = useAtomValue(lastSeenSecAtom)
   const lastSeenSec = live ? lastSeen : null
@@ -142,6 +148,10 @@ export function ShopClient({
   useEffect(() => {
     setLiveFacets(queryResult.facets)
   }, [queryResult.facets, setLiveFacets])
+
+  useEffect(() => {
+    setCorrected(queryResult.corrected)
+  }, [queryResult.corrected, setCorrected])
 
   // Measure container width + responsive columns for deterministic row height
   const listRef = useRef<HTMLDivElement>(null)
@@ -245,7 +255,7 @@ export function ShopClient({
   if (!slugs.length) {
     return (
       <EmptyState
-        description="Pick one at the top, or press + to add any store."
+        description="Pick some at the top, or paste a shop’s link there to add it."
         title="No brands selected"
       />
     )
@@ -271,11 +281,12 @@ export function ShopClient({
 
   if (queryResult.totalCount === 0) {
     const hasFilters = facetCount > 0 || mySizesActive
+    const canWiden = !!search && slugs.length < brandCount
 
     return (
       <EmptyState
         action={
-          hasFilters && (
+          hasFilters ? (
             <Button
               onClick={() => {
                 setFacets({})
@@ -285,13 +296,24 @@ export function ShopClient({
               variant="outline">
               Clear filters
             </Button>
+          ) : (
+            canWiden && (
+              <Button
+                onClick={() => setSearch(`all:${search}`)}
+                size="sm"
+                variant="outline">
+                Search all brands
+              </Button>
+            )
           )
         }
         description={
           hasFilters
             ? 'Nothing matches every filter you have on. Loosen one to widen the net.'
             : search
-              ? `Nothing matched “${search}”. Try a different term.`
+              ? canWiden
+                ? `Nothing matched “${search}” in the brands you're looking at.`
+                : `Nothing matched “${search}”. Try a different term.`
               : 'No products came back for the selected brands.'
         }
         title={
